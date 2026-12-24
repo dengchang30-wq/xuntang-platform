@@ -664,6 +664,18 @@ function getPatrolDayWithEntries(dateStr) {
   };
 }
 
+function countActiveGradeSlots(gradeSlots) {
+  let cnt = 0;
+  for (const g of ['七年级', '八年级', '九年级']) {
+    const gs = gradeSlots?.[g];
+    if (!gs) continue;
+    if (gs.early) cnt++;
+    if (gs.am) cnt++;
+    if (gs.pm) cnt++;
+  }
+  return cnt;
+}
+
 function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '', forceClear = false }) {
   const { day, entries } = getPatrolDayWithEntries(dateStr);
   const term = getTermById(day.term_id);
@@ -681,6 +693,7 @@ function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '', 
   }
 
   const isTurningOff = (slot === 'early' && !periodNum) || (slot !== 'early' && (!periodNum || Number(periodNum) === 0));
+  let defaultRatingBlank = false;
 
   for (const g of targetGrades) {
     if (!gradeSlots[g]) continue;
@@ -696,6 +709,12 @@ function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '', 
       }
     } else {
       const pNum = slot === 'early' ? 0 : Number(periodNum);
+      const wasAlreadyActive = Boolean(gradeSlots[g][slot]);
+      const activeBefore = countActiveGradeSlots(gradeSlots);
+      const isExtraBeyondThree = !wasAlreadyActive && activeBefore >= 3;
+      const defaultRating = isExtraBeyondThree ? '' : 'A';
+      if (isExtraBeyondThree) defaultRatingBlank = true;
+
       gradeSlots[g][slot] = slot === 'early' ? true : pNum;
       const slotKey = slotKeyFromSlotAndPeriod(slot, pNum);
 
@@ -710,15 +729,17 @@ function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '', 
             INSERT INTO patrol_entries (
               date, term_id, class_code, slot, period_num, teacher, content, rating,
               category, sleep_count, seat_location, issue_detail, recorder, is_substitute, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, '', 'A', 'normal', 0, '', '', ?, 0, ?)
-          `, [dateStr, term.id, cls.classCode, slot, pNum, timetableTeacher, actor, nowIso]);
+            ) VALUES (?, ?, ?, ?, ?, ?, '', ?, 'normal', 0, '', '', ?, 0, ?)
+          `, [dateStr, term.id, cls.classCode, slot, pNum, timetableTeacher, defaultRating, actor, nowIso]);
         } else {
           const periodChanged = slot !== 'early' && Number(cur.period_num) !== pNum;
           const keepSubstitute = !periodChanged && Number(cur.is_substitute) === 1 && cur.teacher;
           const nextTeacher = keepSubstitute ? cur.teacher : (timetableTeacher || cur.teacher);
           const nextRating = !periodChanged
-            ? (cur.rating !== undefined && cur.rating !== null ? cur.rating : 'A')
-            : (cur.category === 'sleep' || cur.category === 'other' ? 'B' : 'A');
+            ? (cur.rating !== undefined && cur.rating !== null ? cur.rating : defaultRating)
+            : (cur.category === 'sleep' || cur.category === 'other'
+              ? 'B'
+              : (cur.rating === '' ? '' : defaultRating));
           const nextRecorder = cur.recorder || actor;
           const nextSubFlag = keepSubstitute ? 1 : 0;
 
@@ -734,7 +755,8 @@ function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '', 
 
   db.run('UPDATE patrol_days SET grade_slots_json = ? WHERE date = ?', [JSON.stringify(gradeSlots), dateStr]);
   persistDb();
-  return getPatrolDayWithEntries(dateStr);
+  const result = getPatrolDayWithEntries(dateStr);
+  return { ...result, defaultRatingBlank };
 }
 
 function listPatrolDatesInRange(startDate, endDate, termId = null) {

@@ -1718,7 +1718,7 @@
         const currentSessions = getAllSelectedSessions();
         if (currentSessions.length >= 3) {
           const summary = currentSessions.map(s => `${s.grade}${s.label}`).join('、');
-          const ok = confirm(`今日已选满 3 次查课（${summary}）。\n一天一般只查 3 次课，确定还要额外增加 1 次吗？\n（点“取消”可先将不需要的节次设为【未巡】）`);
+          const ok = confirm(`今日已选满 3 次查课（${summary}）。\n确定额外增加第 ${currentSessions.length + 1} 次巡堂吗？\n（超过 3 次的这一列表格等第将默认留空，等待您语音或手动登记）`);
           if (!ok) return;
         }
       }
@@ -1751,7 +1751,12 @@
           }
           renderPatrolView();
           const label = slot === 'early' ? '早自习' : `第${periodNum}节`;
-          toast(`已展开【${grade} · ${label}】巡堂表，自动填入全班任课教师与默认 A 等第`, 'success');
+          toast(
+            payload.defaultRatingBlank
+              ? `已展开额外巡堂【${grade} · ${label}】，因超过当日 3 次，等第已默认留空等待语音或手动登记`
+              : `已展开【${grade} · ${label}】巡堂表，自动填入全班任课教师与默认 A 等第`,
+            'success'
+          );
         } else {
           toast(`已取消【${grade}】该节次巡查`);
         }
@@ -2176,6 +2181,332 @@
       }
     });
 
+    // High-DPI PNG Image Exporter for ALL selected patrol tables of the day (100% local, zero CDN)
+    function wrapCanvasText(ctx, text, maxW) {
+      const str = String(text || '').trim();
+      if (!str) return [''];
+      const lines = [];
+      let cur = '';
+      for (const ch of str) {
+        if (ch === '\n') {
+          lines.push(cur);
+          cur = '';
+          continue;
+        }
+        const test = cur + ch;
+        if (ctx.measureText(test).width > maxW && cur) {
+          lines.push(cur);
+          cur = ch;
+        } else {
+          cur = test;
+        }
+      }
+      if (cur) lines.push(cur);
+      return lines.length ? lines : [''];
+    }
+
+    function exportTodayTablesAsImage() {
+      const selectedGrades = ['七年级', '八年级', '九年级']
+        .map(grade => ({ grade, activeSlots: getGradeActiveSlots(grade) }))
+        .filter(g => g.activeSlots.length > 0);
+
+      if (selectedGrades.length === 0) {
+        toast('今日尚未选择任何查课节次，请先选课登记后再导出表格图片', 'error');
+        return;
+      }
+
+      const entryMap = new Map();
+      for (const e of state.entries) {
+        entryMap.set(`${e.class_code}:${e.slot}`, e);
+      }
+
+      const [y, m, d] = state.currentDate.split('-').map(Number);
+      const wdChar = WEEKDAY_SHORT[parseDateWeekday(state.currentDate)] || '';
+      const parity = state.isOddWeek ? '单周' : '双周';
+      const schoolName = state.settings?.schoolName || '株洲市二中莲花中学';
+      const actualAll = getActualPatrollersText() || getScheduledTeacherText() || '待巡查';
+
+      const FONT_FAMILY = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
+      const padX = 34;
+      const padY = 30;
+      const headerBlockH = 74;
+      const footerH = 34;
+      const secHeadH = 34;
+      const thRowH = 30;
+      const baseRowH = 30;
+      const lineH = 18;
+      const secGap = 24;
+
+      // First pass: measure columns and row heights using a scratch context
+      const scratch = document.createElement('canvas').getContext('2d');
+      scratch.font = `13px ${FONT_FAMILY}`;
+
+      // Determine uniform outer table width across all selected grade sections
+      let maxNaturalW = 760;
+      for (const sec of selectedGrades) {
+        let w = 78; // 班级
+        for (const s of sec.activeSlots) {
+          w += (s.slot === 'early' ? 0 : 54) + 114 + 270 + 60;
+        }
+        if (w > maxNaturalW) maxNaturalW = w;
+      }
+      const tableW = maxNaturalW;
+      const canvasW = tableW + padX * 2;
+
+      const layoutSections = selectedGrades.map(({ grade, activeSlots }) => {
+        const classes = state.settings.classes.filter(c => c.grade === grade);
+        const gradeRecorders = [...new Set(
+          state.entries.filter(e => classes.some(c => c.classCode === e.class_code) && e.recorder).map(e => e.recorder)
+        )];
+        const recText = gradeRecorders.join('、') || actualAll;
+
+        // Compute columns stretched cleanly to exact tableW
+        const cols = [{ key: 'class', label: '班级', w: 78, align: 'center' }];
+        const fixedW = 78 + activeSlots.reduce((sum, s) => sum + (s.slot === 'early' ? 0 : 54) + 114 + 60, 0);
+        const contentW = Math.max(200, Math.floor((tableW - fixedW) / activeSlots.length));
+        const groups = [];
+
+        for (const s of activeSlots) {
+          const startIdx = cols.length;
+          if (s.slot !== 'early') {
+            cols.push({ key: `${s.slot}:period`, label: '节次', w: 54, align: 'center', slot: s.slot, periodNum: s.periodNum });
+          }
+          cols.push({ key: `${s.slot}:teacher`, label: '教师', w: 114, align: 'center', slot: s.slot });
+          cols.push({ key: `${s.slot}:content`, label: '课堂情况记载', w: contentW, align: 'left', slot: s.slot });
+          cols.push({ key: `${s.slot}:rating`, label: '等第', w: 60, align: 'center', slot: s.slot });
+          groups.push({ label: s.label, startIdx, span: cols.length - startIdx });
+        }
+        // Absorb any rounding remainder into the last content column
+        const sumW = cols.reduce((a, c) => a + c.w, 0);
+        const lastContentCol = [...cols].reverse().find(c => c.key.endsWith(':content'));
+        if (lastContentCol) lastContentCol.w += (tableW - sumW);
+
+        const rows = classes.map(cls => {
+          let maxLines = 1;
+          const cellLines = {};
+          for (const s of activeSlots) {
+            const e = entryMap.get(`${cls.classCode}:${s.slot}`) || {};
+            const colDef = cols.find(c => c.key === `${s.slot}:content`);
+            const lines = wrapCanvasText(scratch, e.content || '', Math.max(80, colDef.w - 16));
+            cellLines[s.slot] = lines;
+            if (lines.length > maxLines) maxLines = lines.length;
+          }
+          const h = Math.max(baseRowH, maxLines * lineH + 12);
+          return { cls, h, cellLines };
+        });
+
+        const totalH = secHeadH + thRowH * 2 + rows.reduce((a, r) => a + r.h, 0);
+        return { grade, activeSlots, recText, cols, groups, rows, totalH };
+      });
+
+      const canvasH = padY * 2 + headerBlockH + footerH
+        + layoutSections.reduce((sum, s, i) => sum + s.totalH + (i > 0 ? secGap : 0), 0);
+
+      const scale = 2;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvasW * scale;
+      canvas.height = canvasH * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(scale, scale);
+
+      // Crisp white paper background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvasW, canvasH);
+
+      // Top title banner
+      ctx.fillStyle = '#0f172a';
+      ctx.font = `700 22px ${FONT_FAMILY}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${schoolName} · 课堂巡查记载表`, canvasW / 2, padY + 18);
+
+      ctx.fillStyle = '#475569';
+      ctx.font = `13.5px ${FONT_FAMILY}`;
+      ctx.fillText(
+        `第 ${state.weekNum} 周（${parity}）  ·  ${y} 年 ${m} 月 ${d} 日（星期${wdChar}）  ·  巡查记载：${actualAll}`,
+        canvasW / 2,
+        padY + 48
+      );
+
+      let cursorY = padY + headerBlockH;
+
+      const drawCellBorder = (x, yPos, w, h) => {
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, yPos + 0.5, w, h);
+      };
+
+      for (let sIdx = 0; sIdx < layoutSections.length; sIdx++) {
+        const sec = layoutSections[sIdx];
+        if (sIdx > 0) cursorY += secGap;
+
+        // Section heading bar
+        ctx.fillStyle = '#e8f2f6';
+        ctx.fillRect(padX, cursorY, tableW, secHeadH);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(padX + 0.5, cursorY + 0.5, tableW, secHeadH);
+
+        ctx.fillStyle = '#145c75';
+        ctx.font = `700 14.5px ${FONT_FAMILY}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(
+          `${sec.grade} · ${sec.activeSlots.map(s => s.label).join(' / ')}`,
+          padX + 12,
+          cursorY + secHeadH / 2
+        );
+        ctx.fillStyle = '#475569';
+        ctx.font = `12.5px ${FONT_FAMILY}`;
+        ctx.textAlign = 'right';
+        ctx.fillText(`巡查记载：${sec.recText}`, padX + tableW - 12, cursorY + secHeadH / 2);
+
+        cursorY += secHeadH;
+
+        // Table Header Row 1 + Row 2
+        ctx.fillStyle = '#f1f5f9';
+        ctx.fillRect(padX, cursorY, tableW, thRowH * 2);
+
+        // Class merged header cell (rowspan 2)
+        drawCellBorder(padX, cursorY, sec.cols[0].w, thRowH * 2);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `700 13px ${FONT_FAMILY}`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('班级', padX + sec.cols[0].w / 2, cursorY + thRowH);
+
+        // Precompute column X positions
+        const colX = [];
+        let accX = padX;
+        for (const c of sec.cols) {
+          colX.push(accX);
+          accX += c.w;
+        }
+
+        // Group headers (Row 1)
+        for (const grp of sec.groups) {
+          const gx = colX[grp.startIdx];
+          let gw = 0;
+          for (let k = grp.startIdx; k < grp.startIdx + grp.span; k++) gw += sec.cols[k].w;
+          drawCellBorder(gx, cursorY, gw, thRowH);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `700 13px ${FONT_FAMILY}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(grp.label, gx + gw / 2, cursorY + thRowH / 2);
+        }
+
+        // Sub headers (Row 2)
+        for (let ci = 1; ci < sec.cols.length; ci++) {
+          const c = sec.cols[ci];
+          drawCellBorder(colX[ci], cursorY + thRowH, c.w, thRowH);
+          ctx.fillStyle = '#334155';
+          ctx.font = `600 12.5px ${FONT_FAMILY}`;
+          ctx.textAlign = 'center';
+          ctx.fillText(c.label, colX[ci] + c.w / 2, cursorY + thRowH + thRowH / 2);
+        }
+
+        cursorY += thRowH * 2;
+
+        // Data rows
+        for (let ri = 0; ri < sec.rows.length; ri++) {
+          const { cls, h, cellLines } = sec.rows[ri];
+          const baseBg = ri % 2 === 1 ? '#fafcfd' : '#ffffff';
+
+          // Class code cell
+          ctx.fillStyle = baseBg;
+          ctx.fillRect(colX[0], cursorY, sec.cols[0].w, h);
+          drawCellBorder(colX[0], cursorY, sec.cols[0].w, h);
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `700 13px ${FONT_FAMILY}`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(cls.classCode), colX[0] + sec.cols[0].w / 2, cursorY + h / 2);
+
+          // Session cells
+          for (let ci = 1; ci < sec.cols.length; ci++) {
+            const c = sec.cols[ci];
+            const e = entryMap.get(`${cls.classCode}:${c.slot}`) || {};
+            const cellBg = e.category === 'praise' ? '#f0fdf4'
+              : e.category === 'sleep' ? '#fef2f2'
+              : e.category === 'other' ? '#fffbeb'
+              : baseBg;
+
+            ctx.fillStyle = cellBg;
+            ctx.fillRect(colX[ci], cursorY, c.w, h);
+            drawCellBorder(colX[ci], cursorY, c.w, h);
+
+            if (c.key.endsWith(':period')) {
+              ctx.fillStyle = '#334155';
+              ctx.font = `13px ${FONT_FAMILY}`;
+              ctx.textAlign = 'center';
+              ctx.fillText(String(e.period_num || c.periodNum || ''), colX[ci] + c.w / 2, cursorY + h / 2);
+            } else if (c.key.endsWith(':teacher')) {
+              const tName = e.teacher || '';
+              const subSuffix = Number(e.is_substitute) === 1 && tName ? ' [调]' : '';
+              ctx.fillStyle = subSuffix ? '#b45309' : '#0f172a';
+              ctx.font = `${subSuffix ? '600' : '400'} 13px ${FONT_FAMILY}`;
+              ctx.textAlign = 'center';
+              ctx.fillText(`${tName}${subSuffix}`, colX[ci] + c.w / 2, cursorY + h / 2);
+            } else if (c.key.endsWith(':content')) {
+              const lines = cellLines[c.slot] || [''];
+              ctx.fillStyle = e.category === 'sleep' ? '#b91c1c'
+                : e.category === 'praise' ? '#15803d'
+                : e.category === 'other' ? '#b45309'
+                : '#1e293b';
+              ctx.font = `13px ${FONT_FAMILY}`;
+              ctx.textAlign = 'left';
+              const textBlockH = lines.length * lineH;
+              const startY = cursorY + (h - textBlockH) / 2 + lineH / 2;
+              for (let li = 0; li < lines.length; li++) {
+                ctx.fillText(lines[li], colX[ci] + 8, startY + li * lineH);
+              }
+            } else if (c.key.endsWith(':rating')) {
+              const r = e.rating || '';
+              if (r) {
+                ctx.fillStyle = r === 'A' ? '#15803d' : '#b91c1c';
+                ctx.font = `700 13.5px ${FONT_FAMILY}`;
+                ctx.textAlign = 'center';
+                ctx.fillText(r, colX[ci] + c.w / 2, cursorY + h / 2);
+              }
+            }
+          }
+
+          cursorY += h;
+        }
+      }
+
+      // Footer
+      const now = new Date();
+      const ts = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = `11.5px ${FONT_FAMILY}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`导出时间：${ts}  ·  ${schoolName}课堂巡查协作平台`, padX + tableW, cursorY + 22);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const fileName = `课堂巡查记载表_${state.currentDate}.png`;
+
+      // Show crisp preview modal (great for mobile long-press save & desktop verification)
+      $('#imgExportTitle').textContent = `${state.currentDate} 当日巡堂表格图片（共 ${selectedGrades.length} 个年级）`;
+      $('#imgExportPreview').src = dataUrl;
+      const dlLink = $('#btnDownloadImageLink');
+      dlLink.href = dataUrl;
+      dlLink.download = fileName;
+      $('#imageExportModal').classList.remove('hidden');
+
+      // Also auto-trigger download on desktop browsers
+      if (!isMobileView()) {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      }
+      toast(`已生成当日全部巡堂表格高清图片（${fileName}）`, 'success');
+    }
+
     // Feedback & Export
     const exportTermExcel = () => {
       window.location.href = `/api/patrol/export-term?upto=${state.currentDate}`;
@@ -2186,9 +2517,11 @@
     const exportWeekExcel = () => {
       window.location.href = `/api/patrol/export-week?date=${state.currentDate}`;
     };
-    if ($('#btnTopExportTerm')) $('#btnTopExportTerm').addEventListener('click', exportTermExcel);
     if ($('#btnExportTermExcel')) $('#btnExportTermExcel').addEventListener('click', exportTermExcel);
-    if ($('#btnQuickExportTerm')) $('#btnQuickExportTerm').addEventListener('click', exportTermExcel);
+    if ($('#btnExportTodayImage')) $('#btnExportTodayImage').addEventListener('click', exportTodayTablesAsImage);
+    if ($('#btnFeedbackExportImage')) $('#btnFeedbackExportImage').addEventListener('click', exportTodayTablesAsImage);
+    $('#btnCloseImageExport')?.addEventListener('click', () => $('#imageExportModal').classList.add('hidden'));
+    $('#btnCancelImageExport')?.addEventListener('click', () => $('#imageExportModal').classList.add('hidden'));
     $('#btnExportExcel').addEventListener('click', exportExcel);
     $('#btnQuickExport').addEventListener('click', exportExcel);
     if ($('#btnExportWeekExcel')) $('#btnExportWeekExcel').addEventListener('click', exportWeekExcel);

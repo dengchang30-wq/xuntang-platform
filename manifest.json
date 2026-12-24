@@ -1,7 +1,7 @@
 {
-  "version": "1.0.11",
-  "notes": "智能识别支持直接说/写“一班/1班/十三班”并自动按当前已选年级匹配班号；支持新进/休完产假返岗老师在改名和语音预览时一键加入本校名单；顺带修复“第6组”被误吞成“第6节”和异姓误改问题",
-  "updatedAt": "2026-12-24T08:20:22.861Z",
+  "version": "1.0.12",
+  "notes": "当日超过3次巡堂时新增节次等第默认留空待语音/手动输入；移除巡堂登记页和顶栏的本学期总表按钮（保留在自动反馈与导出页）；新增导出当日所有巡堂表格高清 PNG 图片（含预览与手机长按保存）",
+  "updatedAt": "2026-12-24T08:34:12.071Z",
   "files": [
     {
       "path": "package.json",
@@ -10,13 +10,13 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "b1e6aa4af9a6c054ed519c962d322730113aabaeb35718d3dcf6c912b2871c40",
-      "size": 98641
+      "sha256": "25e94fec3195a34d6356efe2c5171988e19ad881d2ef341e9440a6cce54648c7",
+      "size": 112484
     },
     {
       "path": "public/index.html",
-      "sha256": "859459da3db2ce617b12eda9b210545020848c8d41e1f4e320ff09ae07291f42",
-      "size": 37919
+      "sha256": "4ab8206a9e68a5e7af540e23cf841bd131877aa110ae942c46aa0727342c1460",
+      "size": 39083
     },
     {
       "path": "public/styles.css",
@@ -35,8 +35,8 @@
     },
     {
       "path": "src/db.js",
-      "sha256": "102e41f3dcfae403951e5ee498b4573db784d250e9ab2d9553a578288e625e23",
-      "size": 36446
+      "sha256": "2a477ae0273034420df07c454f96682d11a2fe11358e221179064322ea413662",
+      "size": 37199
     },
     {
       "path": "src/excelExporter.js",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "4baa48a0e655a164babb3a5e05f52738224fb11a5b0a98f480ea66810e35d152",
-      "size": 33560
+      "sha256": "d0881af5ed4e307861b52a604a32eb3d619ff04f145e38e2f2ff69263cbff98d",
+      "size": 33640
     },
     {
       "path": "src/teacherMatcher.js",

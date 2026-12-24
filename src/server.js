@@ -419,7 +419,7 @@ app.post('/api/patrol/:date/grade-slot', (req, res) => {
     if (!grade || !slot) {
       return res.status(400).json({ error: '请选择年级和时段' });
     }
-    db.setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor, forceClear: Boolean(forceClear) });
+    const slotRes = db.setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor, forceClear: Boolean(forceClear) });
     const payload = buildDayPayload(dateStr);
 
     broadcast({
@@ -428,7 +428,7 @@ app.post('/api/patrol/:date/grade-slot', (req, res) => {
       actor
     });
 
-    res.json(payload);
+    res.json({ ...payload, defaultRatingBlank: Boolean(slotRes.defaultRatingBlank) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
