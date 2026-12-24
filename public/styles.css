@@ -2029,3 +2029,135 @@ input:focus, select:focus, textarea:focus {
   border-color: var(--praise-border);
   color: var(--praise);
 }
+
+/* ==================== SELECTED SESSIONS SUMMARY BAR & FOCUSED TABLE ==================== */
+.today-sessions-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: var(--radius-sm);
+  background: #f4f8fa;
+  border: 1px solid #d5e4ec;
+  font-size: 13px;
+}
+
+.tsb-title {
+  color: var(--ink-primary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tsb-title strong {
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.tsb-empty {
+  color: var(--ink-muted);
+  font-size: 12.5px;
+}
+
+.tsb-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.session-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: var(--praise-bg);
+  border: 1px solid var(--praise-border);
+  color: var(--praise);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.session-pill:hover {
+  background: #dcfce7;
+}
+
+.session-pill-x {
+  border: none;
+  background: rgba(22, 101, 52, 0.12);
+  color: var(--praise);
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.session-pill-x:hover {
+  background: var(--sleep);
+  color: #fff;
+}
+
+.tab-picked-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(22, 163, 74, 0.14);
+  color: #15803d;
+}
+
+.grade-tab.active .tab-picked-badge {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+.patrol-empty-prompt {
+  margin: 14px 0 6px;
+  padding: 28px 20px;
+  border-radius: var(--radius-md);
+  border: 1.5px dashed #cbd5e1;
+  background: #f8fafc;
+  text-align: center;
+}
+
+.pep-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  margin-bottom: 6px;
+}
+
+.pep-desc {
+  font-size: 13px;
+  color: var(--ink-muted);
+  max-width: 560px;
+  margin: 0 auto;
+  line-height: 1.65;
+}
+
+.pep-actions {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.patrol-table-focused {
+  min-width: 540px;
+}
+
+.patrol-table-focused .cell-content {
+  min-width: 220px;
+}
+

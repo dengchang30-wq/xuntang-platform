@@ -177,22 +177,25 @@
 
       <!-- Patrol Sheet Toolbar -->
       <div class="card sheet-card">
+        <!-- Today's Selected Patrol Sessions Summary (up to 3/day) -->
+        <div class="today-sessions-bar" id="todaySessionsBar"></div>
+
         <div class="sheet-toolbar">
           <div class="grade-tabs" id="patrolGradeTabs">
             <button class="grade-tab active" data-grade="七年级">七年级 (2601-2616)</button>
             <button class="grade-tab" data-grade="八年级">八年级 (2501-2516)</button>
             <button class="grade-tab" data-grade="九年级">九年级 (2401-2417)</button>
-            <button class="grade-tab" data-grade="all">全校三表</button>
+            <button class="grade-tab" data-grade="all">今日已选汇总</button>
           </div>
 
           <div class="sheet-actions">
-            <span class="sheet-tip">先选下方巡查节次 → 自动出全年级老师与默认 <strong>A</strong>，换课点老师名或语音修改</span>
+            <span class="sheet-tip">先点选下方要查的那一节课 → 仅出现该节次登记表并自动填入任课教师与默认 <strong>A</strong></span>
             <button type="button" class="btn-primary btn-sm" id="btnQuickExportTerm">⬇ 下载本学期总表 Excel（开学至今）</button>
             <button type="button" class="btn-outline btn-sm" id="btnQuickExport">当日 Excel</button>
           </div>
         </div>
 
-        <!-- Mobile slot switcher for card view -->
+        <!-- Mobile slot switcher for card view (dynamically shows only selected slots) -->
         <div class="mobile-slot-tabs" id="mobileSlotTabs">
           <button class="slot-pill active" data-slot="early">早自习</button>
           <button class="slot-pill" data-slot="am">上午</button>
@@ -200,7 +203,7 @@
           <button class="slot-pill" data-slot="logged">仅看问题/表扬</button>
         </div>
 
-        <!-- Patrol Sheet Content (Renders per-grade slot selector + exact 12-col table on Desktop / cards on Mobile) -->
+        <!-- Patrol Sheet Content (Renders ONLY selected patrol sessions!) -->
         <div id="patrolTableContainer"></div>
       </div>
     </section>

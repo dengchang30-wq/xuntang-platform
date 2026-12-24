@@ -664,7 +664,7 @@ function getPatrolDayWithEntries(dateStr) {
   };
 }
 
-function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '' }) {
+function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '', forceClear = false }) {
   const { day, entries } = getPatrolDayWithEntries(dateStr);
   const term = getTermById(day.term_id);
   const gradeSlots = day.grade_slots;
@@ -690,7 +690,7 @@ function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '' }
       gradeSlots[g][slot] = slot === 'early' ? false : null;
       for (const cls of classes) {
         const cur = existingMap.get(`${cls.classCode}:${slot}`);
-        if (cur && cur.category === 'normal' && !(cur.content || '').trim()) {
+        if (cur && (forceClear || (cur.category === 'normal' && !(cur.content || '').trim()))) {
           db.run('DELETE FROM patrol_entries WHERE date = ? AND class_code = ? AND slot = ?', [dateStr, cls.classCode, slot]);
         }
       }

@@ -641,7 +641,73 @@
     }).join('');
   }
 
-  // ==================== RENDERING: PATROL SHEET ====================
+  // ==================== RENDERING: PATROL SHEET (SELECTED SESSIONS ONLY) ====================
+  function getGradeActiveSlots(grade) {
+    const gs = state.dayInfo?.grade_slots?.[grade] || { early: false, am: null, pm: null };
+    const list = [];
+    if (gs.early) {
+      list.push({ grade, slot: 'early', periodNum: 0, label: '早自习', shortLabel: '早自习' });
+    }
+    if (gs.am) {
+      list.push({ grade, slot: 'am', periodNum: Number(gs.am), label: `上午第 ${gs.am} 节`, shortLabel: `上午${gs.am}` });
+    }
+    if (gs.pm) {
+      list.push({ grade, slot: 'pm', periodNum: Number(gs.pm), label: `下午第 ${gs.pm} 节`, shortLabel: `下午${gs.pm}` });
+    }
+    return list;
+  }
+
+  function getAllSelectedSessions() {
+    const all = [];
+    for (const g of ['七年级', '八年级', '九年级']) {
+      all.push(...getGradeActiveSlots(g));
+    }
+    return all;
+  }
+
+  function renderTodaySessionsBar() {
+    const bar = $('#todaySessionsBar');
+    const sessions = getAllSelectedSessions();
+    const gc = state.settings?.gradesConfig || [];
+
+    // Sync grade tab labels with compact selected-session indicators
+    $$('#patrolGradeTabs .grade-tab').forEach(btn => {
+      const g = btn.dataset.grade;
+      if (g === 'all') {
+        btn.textContent = sessions.length > 0 ? `今日已选汇总 (${sessions.length})` : '今日已选汇总';
+        return;
+      }
+      const gSlots = getGradeActiveSlots(g);
+      const cfg = gc.find(x => x.grade === g);
+      const rangeText = cfg ? `${cfg.prefix}01-${cfg.prefix}${String(cfg.count).padStart(2, '0')}` : '';
+      if (gSlots.length > 0) {
+        btn.innerHTML = `${escapeHtml(g)} <span class="tab-picked-badge">${escapeHtml(gSlots.map(s => s.shortLabel).join(' · '))}</span>`;
+      } else {
+        btn.textContent = rangeText ? `${g} (${rangeText})` : g;
+      }
+    });
+
+    if (!bar) return;
+    if (sessions.length === 0) {
+      bar.innerHTML = `
+        <span class="tsb-title">今日已选查课 <strong>0 / 3</strong> 次</span>
+        <span class="tsb-empty">尚未选课 — 请在下方点选您今天要查的那一节课，选中后才会出现对应登记表</span>
+      `;
+    } else {
+      bar.innerHTML = `
+        <span class="tsb-title">今日已选查课 <strong>${sessions.length} / 3</strong> 次：</span>
+        <div class="tsb-pills">
+          ${sessions.map(s => `
+            <span class="session-pill" data-grade="${escapeHtml(s.grade)}" data-slot="${s.slot}" title="点击查看 ${escapeHtml(s.grade)} ${escapeHtml(s.label)}">
+              <span class="session-pill-main">✓ ${escapeHtml(s.grade)} · ${escapeHtml(s.label)}</span>
+              <button type="button" class="session-pill-x" data-grade="${escapeHtml(s.grade)}" data-slot="${s.slot}" title="取消此节巡查">✕</button>
+            </span>
+          `).join('')}
+        </div>
+      `;
+    }
+  }
+
   function renderGradeSlotSelectorBar(grade) {
     const gs = state.dayInfo?.grade_slots?.[grade] || { early: false, am: null, pm: null };
     return `
@@ -676,9 +742,7 @@
     $('#kpiSleep').textContent = `${stats.sleepClassCount}班 / ${stats.sleepStudentCount}人`;
     $('#kpiOther').textContent = String(stats.otherCount);
 
-    $$('#mobileSlotTabs .slot-pill').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.slot === state.mobileSlot);
-    });
+    renderTodaySessionsBar();
 
     const entryMap = new Map();
     for (const e of state.entries) {
@@ -689,7 +753,8 @@
     const container = $('#patrolTableContainer');
 
     if (isMobileView()) {
-      container.innerHTML = gradesToShow.map(g => renderGradeSlotSelectorBar(g) + renderMobilePatrolCards([g], entryMap)).join('');
+      renderMobileSlotTabsForSelection(gradesToShow);
+      container.innerHTML = renderMobilePatrolView(gradesToShow, entryMap);
     } else {
       container.innerHTML = renderDesktopPatrolTables(gradesToShow, entryMap, flashClassCode);
     }
@@ -699,8 +764,41 @@
     const [y, m, d] = state.currentDate.split('-').map(Number);
     const wdChar = WEEKDAY_SHORT[parseDateWeekday(state.currentDate)] || '';
     const actualAll = getActualPatrollersText();
+    const isAllView = state.activeGrade === 'all';
+
+    if (isAllView) {
+      const selectedGrades = grades.filter(g => getGradeActiveSlots(g).length > 0);
+      if (selectedGrades.length === 0) {
+        return `
+          <div class="patrol-empty-prompt">
+            <div class="pep-title">今日尚未选择任何查课节次</div>
+            <p class="pep-desc">每天通常只查 3 次课（如早自习、上午某 1 节、下午某 1 节）。请先点选对应年级并选择要查的那一节课，系统才会生成当次巡堂登记表。</p>
+            <div class="pep-actions">
+              <button type="button" class="btn-outline btn-sm btn-jump-grade" data-grade="七年级">去选七年级</button>
+              <button type="button" class="btn-outline btn-sm btn-jump-grade" data-grade="八年级">去选八年级</button>
+              <button type="button" class="btn-outline btn-sm btn-jump-grade" data-grade="九年级">去选九年级</button>
+            </div>
+          </div>
+        `;
+      }
+      grades = selectedGrades;
+    }
 
     return grades.map(grade => {
+      const activeSlots = getGradeActiveSlots(grade);
+      const selectorHtml = renderGradeSlotSelectorBar(grade);
+
+      // Do NOT show any empty table until the user selects at least 1 period for this grade!
+      if (activeSlots.length === 0) {
+        return `
+          ${selectorHtml}
+          <div class="patrol-empty-prompt">
+            <div class="pep-title">【${escapeHtml(grade)}】尚未选择今日巡查节次</div>
+            <p class="pep-desc">请在上方点击您今天要查的那一节课（<strong>早自习</strong> / <strong>上午第 1–4 节</strong> / <strong>下午第 5–7 节</strong>），选中后立即出现该节次的登记表格，并自动填入任课教师与默认 <strong>A</strong> 等第。</p>
+          </div>
+        `;
+      }
+
       const classes = state.settings.classes.filter(c => c.grade === grade);
       const gradeRecorders = [...new Set(
         state.entries.filter(e => classes.some(c => c.classCode === e.class_code) && e.recorder).map(e => e.recorder)
@@ -713,40 +811,55 @@
         return `<td class="teacher-cell ${catCls}" data-class="${clsCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher || '')}" title="点击修改换课/代课教师">${escapeHtml(e.teacher)}${subTag}</td>`;
       };
 
-      const rowsHtml = classes.map(cls => {
-        const early = entryMap.get(`${cls.classCode}:early`) || {};
-        const am = entryMap.get(`${cls.classCode}:am`) || {};
-        const pm = entryMap.get(`${cls.classCode}:pm`) || {};
+      const catCls = e => e.category === 'praise' ? 'cat-praise' : e.category === 'sleep' ? 'cat-sleep' : e.category === 'other' ? 'cat-other' : '';
+      const ratingHtml = r => r ? `<span class="rating-badge rating-${escapeHtml(r)}">${escapeHtml(r)}</span>` : '';
 
-        const catCls = e => e.category === 'praise' ? 'cat-praise' : e.category === 'sleep' ? 'cat-sleep' : e.category === 'other' ? 'cat-other' : '';
-        const ratingHtml = r => r ? `<span class="rating-badge rating-${escapeHtml(r)}">${escapeHtml(r)}</span>` : '';
+      // Build ONLY headers & cells for selected activeSlots!
+      const topHeaderHtml = activeSlots.map(s => {
+        const colSpan = s.slot === 'early' ? 3 : 4;
+        return `<th colspan="${colSpan}">${escapeHtml(s.label)}</th>`;
+      }).join('');
+
+      const subHeaderHtml = activeSlots.map(s => {
+        if (s.slot === 'early') {
+          return '<th>教师（点名可换课）</th><th>课堂情况记载</th><th>等第</th>';
+        }
+        return '<th>节次</th><th>教师（点名可换课）</th><th>课堂情况记载</th><th>等第</th>';
+      }).join('');
+
+      const rowsHtml = classes.map(cls => {
         const flashCls = flashClassCode === cls.classCode ? 'flash-row' : '';
+        const cellsHtml = activeSlots.map(s => {
+          const e = entryMap.get(`${cls.classCode}:${s.slot}`) || {};
+          if (s.slot === 'early') {
+            return `
+              ${teacherCellHtml(cls.classCode, 'early', e)}
+              <td class="slot-cell cell-content ${catCls(e)}" data-class="${cls.classCode}" data-slot="early">${escapeHtml(e.content)}</td>
+              <td class="slot-cell ${catCls(e)}" data-class="${cls.classCode}" data-slot="early">${ratingHtml(e.rating)}</td>
+            `;
+          }
+          return `
+            <td class="slot-cell ${catCls(e)}" data-class="${cls.classCode}" data-slot="${s.slot}">${e.period_num || s.periodNum || ''}</td>
+            ${teacherCellHtml(cls.classCode, s.slot, e)}
+            <td class="slot-cell cell-content ${catCls(e)}" data-class="${cls.classCode}" data-slot="${s.slot}">${escapeHtml(e.content)}</td>
+            <td class="slot-cell ${catCls(e)}" data-class="${cls.classCode}" data-slot="${s.slot}">${ratingHtml(e.rating)}</td>
+          `;
+        }).join('');
 
         return `
           <tr class="${flashCls}" data-class="${cls.classCode}">
             <td class="col-class" title="${escapeHtml(cls.displayName)}">${cls.classCode}</td>
-
-            ${teacherCellHtml(cls.classCode, 'early', early)}
-            <td class="slot-cell cell-content ${catCls(early)}" data-class="${cls.classCode}" data-slot="early">${escapeHtml(early.content)}</td>
-            <td class="slot-cell ${catCls(early)}" data-class="${cls.classCode}" data-slot="early">${ratingHtml(early.rating)}</td>
-
-            <td class="slot-cell ${catCls(am)}" data-class="${cls.classCode}" data-slot="am">${am.period_num || ''}</td>
-            ${teacherCellHtml(cls.classCode, 'am', am)}
-            <td class="slot-cell cell-content ${catCls(am)}" data-class="${cls.classCode}" data-slot="am">${escapeHtml(am.content)}</td>
-            <td class="slot-cell ${catCls(am)}" data-class="${cls.classCode}" data-slot="am">${ratingHtml(am.rating)}</td>
-
-            <td class="slot-cell ${catCls(pm)}" data-class="${cls.classCode}" data-slot="pm">${pm.period_num || ''}</td>
-            ${teacherCellHtml(cls.classCode, 'pm', pm)}
-            <td class="slot-cell cell-content ${catCls(pm)}" data-class="${cls.classCode}" data-slot="pm">${escapeHtml(pm.content)}</td>
-            <td class="slot-cell ${catCls(pm)}" data-class="${cls.classCode}" data-slot="pm">${ratingHtml(pm.rating)}</td>
+            ${cellsHtml}
           </tr>
         `;
       }).join('');
 
+      const slotSummary = activeSlots.map(s => s.label).join(' · ');
+
       return `
-        ${renderGradeSlotSelectorBar(grade)}
+        ${selectorHtml}
         <div class="patrol-section-head">
-          <h3>课堂巡查记载表（${grade}）</h3>
+          <h3>课堂巡查记载表（${escapeHtml(grade)} · ${escapeHtml(slotSummary)}）</h3>
           <div class="patrol-section-meta">
             <span>第 ${state.weekNum} 周</span>
             <span>${y} 年 ${m} 月 ${d} 日</span>
@@ -755,18 +868,14 @@
           </div>
         </div>
         <div class="table-scroll">
-          <table class="patrol-table">
+          <table class="patrol-table patrol-table-focused">
             <thead>
               <tr>
                 <th rowspan="2">班级</th>
-                <th colspan="3">早自习</th>
-                <th colspan="4">上午</th>
-                <th colspan="4">下午</th>
+                ${topHeaderHtml}
               </tr>
               <tr>
-                <th>教师（点名可换课）</th><th>课堂情况记载</th><th>等第</th>
-                <th>节次</th><th>教师（点名可换课）</th><th>课堂情况记载</th><th>等第</th>
-                <th>节次</th><th>教师（点名可换课）</th><th>课堂情况记载</th><th>等第</th>
+                ${subHeaderHtml}
               </tr>
             </thead>
             <tbody>${rowsHtml}</tbody>
@@ -776,7 +885,67 @@
     }).join('');
   }
 
-  function renderMobilePatrolCards(grades, entryMap) {
+  function renderMobileSlotTabsForSelection(grades) {
+    const tabWrap = $('#mobileSlotTabs');
+    if (!tabWrap) return;
+    const activeSlotMap = new Map();
+    for (const g of grades) {
+      for (const s of getGradeActiveSlots(g)) {
+        if (!activeSlotMap.has(s.slot)) activeSlotMap.set(s.slot, s.label);
+      }
+    }
+    const keys = [...activeSlotMap.keys()];
+    if (keys.length === 0) {
+      tabWrap.classList.add('hidden');
+      return;
+    }
+    tabWrap.classList.remove('hidden');
+    if (state.mobileSlot !== 'logged' && !activeSlotMap.has(state.mobileSlot)) {
+      state.mobileSlot = keys[0];
+    }
+    tabWrap.innerHTML = [
+      ...keys.map(k => `<button class="slot-pill ${state.mobileSlot === k ? 'active' : ''}" data-slot="${k}">${escapeHtml(activeSlotMap.get(k))}</button>`),
+      `<button class="slot-pill ${state.mobileSlot === 'logged' ? 'active' : ''}" data-slot="logged">仅看问题/表扬</button>`
+    ].join('');
+  }
+
+  function renderMobilePatrolView(grades, entryMap) {
+    const isAllView = state.activeGrade === 'all';
+    if (isAllView) {
+      const selectedGrades = grades.filter(g => getGradeActiveSlots(g).length > 0);
+      if (selectedGrades.length === 0) {
+        return `
+          <div class="patrol-empty-prompt">
+            <div class="pep-title">今日尚未选择任何查课节次</div>
+            <p class="pep-desc">请先点击对应年级并选择要查的那一节课，选中后才会显示当次登记卡片。</p>
+            <div class="pep-actions">
+              <button type="button" class="btn-outline btn-sm btn-jump-grade" data-grade="七年级">去选七年级</button>
+              <button type="button" class="btn-outline btn-sm btn-jump-grade" data-grade="八年级">去选八年级</button>
+              <button type="button" class="btn-outline btn-sm btn-jump-grade" data-grade="九年级">去选九年级</button>
+            </div>
+          </div>
+        `;
+      }
+      grades = selectedGrades;
+    }
+
+    return grades.map(grade => {
+      const activeSlots = getGradeActiveSlots(grade);
+      const selectorHtml = renderGradeSlotSelectorBar(grade);
+      if (activeSlots.length === 0) {
+        return `
+          ${selectorHtml}
+          <div class="patrol-empty-prompt">
+            <div class="pep-title">【${escapeHtml(grade)}】尚未选择今日巡查节次</div>
+            <p class="pep-desc">请在上方点选您要查的那一节课，选中后才会出现对应班级卡片并自动标 <strong>A</strong>。</p>
+          </div>
+        `;
+      }
+      return selectorHtml + renderMobilePatrolCards([grade], entryMap, activeSlots);
+    }).join('');
+  }
+
+  function renderMobilePatrolCards(grades, entryMap, activeSlots = []) {
     const classes = state.settings.classes.filter(c => grades.includes(c.grade));
 
     if (state.mobileSlot === 'logged') {
@@ -804,11 +973,14 @@
       }).join('')}</div>`;
     }
 
-    const slot = state.mobileSlot;
+    const activeSlot = activeSlots.find(s => s.slot === state.mobileSlot) || activeSlots[0];
+    if (!activeSlot) return '';
+    const slot = activeSlot.slot;
+
     return `<div class="mobile-patrol-list" style="margin-top:8px">${classes.map(cls => {
       const e = entryMap.get(`${cls.classCode}:${slot}`) || {};
       const catCls = e.category === 'praise' ? 'cat-praise' : e.category === 'sleep' ? 'cat-sleep' : e.category === 'other' ? 'cat-other' : '';
-      const pText = slot === 'early' ? '早自习' : (e.period_num ? `第${e.period_num}节` : SLOT_LABELS[slot]);
+      const pText = slot === 'early' ? '早自习' : (e.period_num ? `第${e.period_num}节` : activeSlot.label);
       return `
         <div class="m-patrol-card ${catCls}" data-class="${cls.classCode}" data-slot="${slot}">
           <div class="m-patrol-main">
@@ -817,7 +989,7 @@
               <span class="m-teacher">${pText}</span>
               ${e.teacher
                 ? `<span class="m-teacher m-teacher-edit" data-class="${cls.classCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher)}">${escapeHtml(e.teacher)}${Number(e.is_substitute) === 1 ? ' [调]' : ''} ✎</span>`
-                : '<span class="m-teacher" style="opacity:.6">请先在上方选节次</span>'}
+                : '<span class="m-teacher" style="opacity:.6">暂无排课</span>'}
             </div>
             ${e.content ? `<div class="m-content">${escapeHtml(e.content)}</div>` : ''}
           </div>
@@ -1454,13 +1626,84 @@
       if (state.voicePreviewItems[idx]) state.voicePreviewItems[idx].teacher = btn.dataset.teacher;
     });
 
+    function switchPatrolGrade(grade) {
+      state.activeGrade = grade;
+      $$('#patrolGradeTabs .grade-tab').forEach(b => b.classList.toggle('active', b.dataset.grade === grade));
+      renderPatrolView();
+    }
+
+    async function selectGradeSlotAction(grade, slot, periodNum) {
+      if (!ensureUserSelected()) return;
+      const gs = state.dayInfo?.grade_slots?.[grade] || { early: false, am: null, pm: null };
+      const wasActive = Boolean(gs[slot]);
+      let forceClear = false;
+
+      if (periodNum > 0 && !wasActive) {
+        const currentSessions = getAllSelectedSessions();
+        if (currentSessions.length >= 3) {
+          const summary = currentSessions.map(s => `${s.grade}${s.label}`).join('、');
+          const ok = confirm(`今日已选满 3 次查课（${summary}）。\n一天一般只查 3 次课，确定还要额外增加 1 次吗？\n（点“取消”可先将不需要的节次设为【未巡】）`);
+          if (!ok) return;
+        }
+      }
+
+      if (periodNum === 0 && wasActive) {
+        const gradeClassCodes = new Set(state.settings.classes.filter(c => c.grade === grade).map(c => c.classCode));
+        const flagged = state.entries.filter(e =>
+          gradeClassCodes.has(e.class_code) && e.slot === slot && (e.category !== 'normal' || (e.content || '').trim())
+        );
+        if (flagged.length > 0) {
+          const ok = confirm(`【${grade}】该节次已有 ${flagged.length} 条表扬/问题登记，取消为【未巡】将清空本节次记录，确定吗？`);
+          if (!ok) return;
+        }
+        forceClear = true;
+      }
+
+      try {
+        const payload = await api(`/api/patrol/${state.currentDate}/grade-slot`, {
+          method: 'POST',
+          body: { grade, slot, periodNum, actor: state.currentUser, forceClear }
+        });
+        applyDayPayload(payload);
+        if (periodNum > 0) {
+          if (isMobileView()) state.mobileSlot = slot;
+          // Auto-sync voice quick-log default period to the session just opened
+          const vpSel = $('#voiceDefaultPeriod');
+          if (vpSel) {
+            const targetVal = slot === 'early' ? 'early:0' : `${slot}:${periodNum}`;
+            if ([...vpSel.options].some(o => o.value === targetVal)) vpSel.value = targetVal;
+          }
+          renderPatrolView();
+          const label = slot === 'early' ? '早自习' : `第${periodNum}节`;
+          toast(`已展开【${grade} · ${label}】巡堂表，自动填入全班任课教师与默认 A 等第`, 'success');
+        } else {
+          toast(`已取消【${grade}】该节次巡查`);
+        }
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    }
+
+    // Today's selected sessions bar clicks (jump to grade or cancel session)
+    $('#todaySessionsBar')?.addEventListener('click', e => {
+      const cancelBtn = e.target.closest('.session-pill-x');
+      if (cancelBtn) {
+        e.stopPropagation();
+        selectGradeSlotAction(cancelBtn.dataset.grade, cancelBtn.dataset.slot, 0);
+        return;
+      }
+      const pill = e.target.closest('.session-pill');
+      if (pill) {
+        if (isMobileView()) state.mobileSlot = pill.dataset.slot;
+        switchPatrolGrade(pill.dataset.grade);
+      }
+    });
+
     // Patrol grade tabs & mobile slot tabs
     $('#patrolGradeTabs').addEventListener('click', e => {
       const btn = e.target.closest('.grade-tab');
       if (!btn) return;
-      state.activeGrade = btn.dataset.grade;
-      $$('#patrolGradeTabs .grade-tab').forEach(b => b.classList.toggle('active', b === btn));
-      renderPatrolView();
+      switchPatrolGrade(btn.dataset.grade);
     });
 
     $('#mobileSlotTabs').addEventListener('click', e => {
@@ -1471,33 +1714,19 @@
     });
 
     // Patrol table interactions:
-    // 1) Click per-grade slot selector button -> auto-fill all teachers + auto-A
+    // 1) Click per-grade slot selector button -> open that session's table & auto-fill teachers + auto-A
     // 2) Click teacher name -> quick substitute teacher edit modal
     // 3) Click content/rating cell or mobile card -> full entry modal
     $('#patrolTableContainer').addEventListener('click', async e => {
+      const jumpBtn = e.target.closest('.btn-jump-grade');
+      if (jumpBtn) {
+        switchPatrolGrade(jumpBtn.dataset.grade);
+        return;
+      }
+
       const slotBtn = e.target.closest('.gslot-btn');
       if (slotBtn) {
-        if (!ensureUserSelected()) return;
-        const grade = slotBtn.dataset.grade;
-        const slot = slotBtn.dataset.slot;
-        const periodNum = Number(slotBtn.dataset.period);
-        try {
-          const payload = await api(`/api/patrol/${state.currentDate}/grade-slot`, {
-            method: 'POST',
-            body: { grade, slot, periodNum, actor: state.currentUser }
-          });
-          applyDayPayload(payload);
-          if (periodNum > 0) {
-            if (isMobileView()) state.mobileSlot = slot;
-            renderPatrolView();
-            const label = slot === 'early' ? '早自习' : `第${periodNum}节`;
-            toast(`已自动生成【${grade} · ${label}】全班任课教师与默认 A 等第`, 'success');
-          } else {
-            toast(`已取消【${grade}】该时段未登记空白行`);
-          }
-        } catch (err) {
-          toast(err.message, 'error');
-        }
+        await selectGradeSlotAction(slotBtn.dataset.grade, slotBtn.dataset.slot, Number(slotBtn.dataset.period));
         return;
       }
 

@@ -1,7 +1,7 @@
 {
-  "version": "1.0.7",
-  "notes": "砍掉四人对话精简界面；全面升级语音速记入表（抗混叠高清录音+实时音量条+回听+SenseVoiceSmall高精度离线模型+巡堂场景纠错+输入法语音自动解析）",
-  "updatedAt": "2026-12-24T07:49:11.714Z",
+  "version": "1.0.8",
+  "notes": "按需出表：每天只查3次课，未选节次不显示空白表，选哪一节课才展开对应节次的登记表格，并新增今日已选查课(X/3)总览条与一键取消",
+  "updatedAt": "2026-12-24T07:59:54.749Z",
   "files": [
     {
       "path": "package.json",
@@ -10,18 +10,18 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "33aec694b617bbf35e229b595a3e11a803f9e19c09baddf7c9dde558ad142c4a",
-      "size": 83953
+      "sha256": "3299a1f3a737ddf9513604dbcb7a6042e383c74a10eefec91bcc05eda8e61a20",
+      "size": 93748
     },
     {
       "path": "public/index.html",
-      "sha256": "b7e5dd77208552f58f1d0a00daa8fceea74668f769b4a4e328c42d49c1590849",
-      "size": 38553
+      "sha256": "da8b0c70b179646fc2d437a2cf4f90c36f0acc1f18c550ec3e9105f78e4c9901",
+      "size": 38704
     },
     {
       "path": "public/styles.css",
-      "sha256": "643aeec82ccb952f3abe1b1be8ead7c61da72279900346ce3db3c61e2b9c5c3f",
-      "size": 36366
+      "sha256": "34acd36537eaff97b8bd370c8a1250d169c316922a0bec2f8551777c2085e08c",
+      "size": 38676
     },
     {
       "path": "src/asr.js",
@@ -35,8 +35,8 @@
     },
     {
       "path": "src/db.js",
-      "sha256": "7955b517e158c3ac4f06b969f107a6d7aa352751ea202864f72977dd75fdb065",
-      "size": 35444
+      "sha256": "fab73c8bd6e3f8fd4f2d8071f5557ea14e8eda28ea5d2c3a1c1f6def1f4d4aa6",
+      "size": 35482
     },
     {
       "path": "src/excelExporter.js",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "5464b02d6729e73bdea7a5797d7ed77740a1313d3a12ffed0946dba99a89274f",
-      "size": 30409
+      "sha256": "3bd973874fe1ab3c521855c4e5f9053e1c24e48122e390d8cef34b0d83958407",
+      "size": 30462
     },
     {
       "path": "src/teacherMatcher.js",

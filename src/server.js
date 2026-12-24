@@ -402,11 +402,11 @@ app.get('/api/patrol/:date', (req, res) => {
 app.post('/api/patrol/:date/grade-slot', (req, res) => {
   try {
     const dateStr = req.params.date;
-    const { grade, slot, periodNum, actor = '' } = req.body || {};
+    const { grade, slot, periodNum, actor = '', forceClear = false } = req.body || {};
     if (!grade || !slot) {
       return res.status(400).json({ error: '请选择年级和时段' });
     }
-    db.setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor });
+    db.setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor, forceClear: Boolean(forceClear) });
     const payload = buildDayPayload(dateStr);
 
     broadcast({
