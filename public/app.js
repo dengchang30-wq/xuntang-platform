@@ -416,6 +416,8 @@
       renderTermControls();
       renderGradeTabLabels();
       renderSettingsForm();
+      state.fullTimetable = null;
+      if (state.activeTab === 'school-timetable') loadFullTimetable();
       loadDay(state.currentDate);
       loadHistory();
       toast(`已切换到学期：${msg.activeTerm?.name || ''}`, 'success');
@@ -432,7 +434,9 @@
           renderSchoolTeacherDatalist();
         }).catch(() => {});
       }
+      state.fullTimetable = null;
       if (state.activeTab === 'timetable') loadTimetable();
+      if (state.activeTab === 'school-timetable') loadFullTimetable();
       toast('课表与本校教师名单已更新', 'success');
     } else if (msg.type === 'new_day_ready') {
       state.today = msg.date;
@@ -806,8 +810,7 @@
       const recText = gradeRecorders.join('、') || actualAll || '待巡查';
 
       const teacherCellHtml = (clsCode, slot, e) => {
-        const subTag = Number(e.is_substitute) === 1 ? '<span class="sub-tag" title="已换课/代课">调</span>' : '';
-        return `<td class="teacher-cell" data-class="${clsCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher || '')}" title="点击修改换课/代课教师">${escapeHtml(e.teacher)}${subTag}</td>`;
+        return `<td class="teacher-cell" data-class="${clsCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher || '')}" title="点击修改临时换课/代课教师">${escapeHtml(e.teacher)}</td>`;
       };
 
       const ratingHtml = r => r ? `<span class="rating-badge">${escapeHtml(r)}</span>` : '';
@@ -960,7 +963,7 @@
               <div class="m-patrol-head">
                 <span class="m-class-code">${e.class_code}班</span>
                 <span class="m-teacher">${periodLabelFromSlot(e.slot, e.period_num)}</span>
-                ${e.teacher ? `<span class="m-teacher m-teacher-edit" data-class="${e.class_code}" data-slot="${e.slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher)}">${escapeHtml(e.teacher)}${Number(e.is_substitute) === 1 ? ' [调]' : ''}</span>` : ''}
+                ${e.teacher ? `<span class="m-teacher m-teacher-edit" data-class="${e.class_code}" data-slot="${e.slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher)}">${escapeHtml(e.teacher)}</span>` : ''}
               </div>
               <div class="m-content">${escapeHtml(e.content || '正常上课')}${e.recorder ? ` · 记:${escapeHtml(e.recorder)}` : ''}</div>
             </div>
@@ -984,7 +987,7 @@
               <span class="m-class-code">${cls.classCode}班</span>
               <span class="m-teacher">${pText}</span>
               ${e.teacher
-                ? `<span class="m-teacher m-teacher-edit" data-class="${cls.classCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher)}">${escapeHtml(e.teacher)}${Number(e.is_substitute) === 1 ? ' [调]' : ''} ✎</span>`
+                ? `<span class="m-teacher m-teacher-edit" data-class="${cls.classCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher)}">${escapeHtml(e.teacher)} ✎</span>`
                 : '<span class="m-teacher" style="opacity:.6">暂无排课</span>'}
             </div>
             ${e.content ? `<div class="m-content">${escapeHtml(e.content)}</div>` : ''}
@@ -1383,14 +1386,215 @@
     }).join('');
   }
 
-  // ==================== QUICK SUBSTITUTE TEACHER MODAL ====================
+  // ==================== FULL SCHOOL TIMETABLE (全校课表 · 长期调课) ====================
+  const FULL_TT_PERIODS = [
+    { key: 'early', label: '早自习' },
+    { key: 'am1', label: '上午第1节' },
+    { key: 'am2', label: '上午第2节' },
+    { key: 'am3', label: '上午第3节' },
+    { key: 'am4', label: '上午第4节' },
+    { key: 'pm1', label: '下午第5节' },
+    { key: 'pm2', label: '下午第6节' },
+    { key: 'pm3', label: '下午第7节' }
+  ];
+
+  async function loadFullTimetable(forceReload = false) {
+    if (!state.fullTtFilter) {
+      state.fullTtFilter = { mode: 'class', grade: '七年级', classCode: '', q: '' };
+    }
+    try {
+      if (forceReload || !state.fullTimetable) {
+        const data = await api('/api/timetable/full');
+        state.fullTimetable = data;
+      }
+      renderFullTimetable();
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  function openTtCellEditorFromLesson(lesson) {
+    $('#tteClassCode').value = lesson.classCode;
+    $('#tteWeekday').value = String(lesson.weekday);
+    $('#tteSlotKey').value = lesson.slotKey;
+    const pObj = FULL_TT_PERIODS.find(p => p.key === lesson.slotKey);
+    $('#ttEditTitle').textContent = `长期课表调整 · ${lesson.classCode} 班`;
+    $('#ttEditSub').textContent = `${WEEKDAY_NAMES[Number(lesson.weekday)]} · ${pObj ? pObj.label : lesson.slotKey}（保存后永久同步至本学期全校课表）`;
+    $('#tteSubject').value = lesson.subject || '';
+    $('#tteTeacher').value = (lesson.oddTeacher || lesson.evenTeacher) ? '' : (lesson.teacher || '');
+    $('#tteRoom').value = lesson.room || '';
+    $('#tteOddTeacher').value = lesson.oddTeacher || '';
+    $('#tteEvenTeacher').value = lesson.evenTeacher || '';
+    $('#ttCellModal').classList.remove('hidden');
+  }
+
+  function renderFullTimetable() {
+    const data = state.fullTimetable;
+    if (!data || !$('#fullTtTableWrap')) return;
+    const f = state.fullTtFilter || { mode: 'class', grade: '七年级', classCode: '', q: '' };
+    const classes = data.classes || state.settings?.classes || [];
+    const lessons = data.lessons || [];
+
+    $$('#fullTtModePills .pill').forEach(p => p.classList.toggle('active', p.dataset.val === f.mode));
+    $$('#fullTtGradePills .pill').forEach(p => p.classList.toggle('active', p.dataset.val === f.grade));
+    $('#fullTtGradePills')?.classList.toggle('hidden', f.mode === 'teacher');
+
+    const gradeClasses = classes.filter(c => c.grade === f.grade);
+    if (f.mode === 'class') {
+      if (!f.classCode || !gradeClasses.some(c => c.classCode === f.classCode)) {
+        f.classCode = gradeClasses[0]?.classCode || '';
+      }
+      $('#fullTtClassStrip').classList.remove('hidden');
+      $('#fullTtClassStrip').innerHTML = gradeClasses.map(c => `
+        <button type="button" class="full-tt-class-btn ${c.classCode === f.classCode ? 'active' : ''}" data-class="${c.classCode}">${c.classCode}班</button>
+      `).join('');
+
+      const clsLessons = lessons.filter(l => l.classCode === f.classCode);
+      const cellMap = new Map();
+      for (const l of clsLessons) cellMap.set(`${l.weekday}:${l.slotKey}`, l);
+      const q = (f.q || '').trim().toLowerCase();
+
+      $('#fullTtMetaBar').innerHTML = `
+        <span><strong>${escapeHtml(data.termName || '当前学期')} · ${escapeHtml(f.classCode)} 班周一至周五总课表</strong></span>
+        <span>点击任意课格可长期换课/修改任课老师（永久生效）</span>
+      `;
+
+      const bodyRows = FULL_TT_PERIODS.map(p => {
+        const tds = [1, 2, 3, 4, 5].map(wd => {
+          const l = cellMap.get(`${wd}:${p.key}`);
+          if (!l || (!l.subject && !l.teacher && !l.oddTeacher && !l.evenTeacher)) {
+            return `<td class="ftt-cell" data-class="${escapeHtml(f.classCode)}" data-wd="${wd}" data-slot="${p.key}"><span class="ftt-empty">—</span></td>`;
+          }
+          const isSplit = Boolean(l.oddTeacher || l.evenTeacher);
+          const teacherDisplay = isSplit ? `单:${l.oddTeacher || '-'} / 双:${l.evenTeacher || '-'}` : (l.teacher || '');
+          const hit = q && (`${l.subject} ${teacherDisplay} ${l.room}`).toLowerCase().includes(q);
+          return `
+            <td class="ftt-cell" style="${hit ? 'outline:2px solid var(--primary);outline-offset:-2px' : ''}" data-class="${escapeHtml(f.classCode)}" data-wd="${wd}" data-slot="${p.key}">
+              <div class="ftt-subject">${escapeHtml(l.subject || (p.key === 'early' ? '早自习' : ''))}</div>
+              <div class="ftt-teacher">${escapeHtml(isSplit ? (l.oddTeacher || l.evenTeacher) : l.teacher)}</div>
+              ${isSplit ? `<div class="ftt-split">${escapeHtml(teacherDisplay)}</div>` : ''}
+              ${l.room ? `<span class="ftt-room">${escapeHtml(l.room)}</span>` : ''}
+            </td>
+          `;
+        }).join('');
+        return `<tr><td class="full-tt-period-col">${escapeHtml(p.label)}</td>${tds}</tr>`;
+      }).join('');
+
+      $('#fullTtTableWrap').innerHTML = `
+        <table class="full-tt-table">
+          <thead>
+            <tr>
+              <th>节次</th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th>
+            </tr>
+          </thead>
+          <tbody>${bodyRows}</tbody>
+        </table>
+      `;
+      return;
+    }
+
+    // Teacher full-week schedule mode
+    $('#fullTtClassStrip').classList.add('hidden');
+    const q = (f.q || '').trim();
+    if (!q) {
+      $('#fullTtMetaBar').innerHTML = `<span>请在上方搜索框输入或选择<strong>老师姓名</strong>，即可查看该老师周一至周五全校任课表并点击调课</span>`;
+      $('#fullTtTableWrap').innerHTML = `<div class="chat-empty" style="padding:28px 0">输入老师姓名（例如：田水怡、罗予成、阳天姿）即可展示该老师全周课表</div>`;
+      return;
+    }
+
+    const ql = q.toLowerCase();
+    const matched = lessons.filter(l =>
+      (l.teacher || '').toLowerCase().includes(ql) ||
+      (l.oddTeacher || '').toLowerCase().includes(ql) ||
+      (l.evenTeacher || '').toLowerCase().includes(ql)
+    );
+    $('#fullTtMetaBar').innerHTML = `
+      <span><strong>${escapeHtml(q)}</strong> 全校周一至周五任课表（共 <strong>${matched.length}</strong> 节）</span>
+      <span>点击任意课格可直接修改该班该节长期任课老师</span>
+    `;
+
+    const gridMap = new Map();
+    for (const l of matched) {
+      const k = `${l.weekday}:${l.slotKey}`;
+      if (!gridMap.has(k)) gridMap.set(k, []);
+      gridMap.get(k).push(l);
+    }
+
+    const bodyRows = FULL_TT_PERIODS.map(p => {
+      const tds = [1, 2, 3, 4, 5].map(wd => {
+        const list = gridMap.get(`${wd}:${p.key}`) || [];
+        if (!list.length) return `<td><span class="ftt-empty">—</span></td>`;
+        return `<td>${list.map(l => {
+          const isSplit = Boolean(l.oddTeacher || l.evenTeacher);
+          return `
+            <div class="ftt-teacher-entry" data-class="${escapeHtml(l.classCode)}" data-wd="${wd}" data-slot="${p.key}">
+              <div class="ftt-subject">${escapeHtml(l.classCode)}班 · ${escapeHtml(l.subject || '早自习')}</div>
+              <div class="ftt-teacher">${escapeHtml(isSplit ? `单:${l.oddTeacher || '-'}/双:${l.evenTeacher || '-'}` : l.teacher)}</div>
+            </div>
+          `;
+        }).join('')}</td>`;
+      }).join('');
+      return `<tr><td class="full-tt-period-col">${escapeHtml(p.label)}</td>${tds}</tr>`;
+    }).join('');
+
+    $('#fullTtTableWrap').innerHTML = `
+      <table class="full-tt-table">
+        <thead>
+          <tr>
+            <th>节次</th><th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th>
+          </tr>
+        </thead>
+        <tbody>${bodyRows}</tbody>
+      </table>
+    `;
+  }
+
+  // ==================== ADD NEW TEACHER ROSTER HELPERS ====================
+  function openAddTeacherModal(prefillName = '') {
+    const extra = state.settings?.extraTeachers || [];
+    $('#addTeacherRosterInfo').textContent = `当前本校教师名单共 ${state.schoolTeachers.length} 位（加入后巡堂登记、换课、语音识别立即生效）`;
+    $('#addTeacherExistingExtra').textContent = extra.length
+      ? `本学期已手动添加的新进/返岗老师：${extra.join('、')}`
+      : '本学期尚未手动添加新进/返岗老师';
+    $('#addTeacherNameInput').value = prefillName || '';
+    $('#addTeacherModal').classList.remove('hidden');
+    setTimeout(() => $('#addTeacherNameInput')?.focus(), 40);
+  }
+
+  async function quickAddNewTeacher(rawName, targetInputSelector = null) {
+    let name = String(rawName || '').trim();
+    if (!name) {
+      openAddTeacherModal();
+      return;
+    }
+    try {
+      const res = await api('/api/teachers/roster', { method: 'POST', body: { name } });
+      if (res.settings) state.settings = res.settings;
+      if (res.schoolTeachers) {
+        state.schoolTeachers = res.schoolTeachers;
+        renderSchoolTeacherDatalist();
+        renderSettingsForm();
+      }
+      if (targetInputSelector && $(targetInputSelector)) {
+        $(targetInputSelector).value = res.teacher;
+      }
+      const addedText = (res.added && res.added.length > 1) ? res.added.join('、') : res.teacher;
+      toast(`已将新老师“${addedText}”保存到本校教师名单！`, 'success');
+      return res;
+    } catch (err) {
+      toast(err.message, 'error');
+      return null;
+    }
+  }
+
+  // ==================== QUICK SUBSTITUTE TEACHER MODAL (一次性换课) ====================
   function openSubTeacherModal(classCode, slot, periodNum, currentTeacher) {
     if (!ensureUserSelected()) return;
     $('#subClassCode').value = classCode;
     $('#subSlot').value = slot;
     $('#subPeriodNum').value = periodNum || 0;
-    $('#subModalTitle').textContent = `${classCode} 班换课/代课修改`;
-    $('#subModalSub').textContent = `${periodLabelFromSlot(slot, periodNum)} · 修改后将标记为【调】并保留此老师`;
+    $('#subModalTitle').textContent = `${classCode} 班临时换课/代课（仅本次）`;
+    $('#subModalSub').textContent = `${periodLabelFromSlot(slot, periodNum)} · 仅改今天这一节，不影响下周课表；长期换课请到【全校课表】`;
     $('#subTeacherInput').value = currentTeacher || '';
     $('#subTeacherModal').classList.remove('hidden');
     setTimeout(() => {
@@ -1614,6 +1818,8 @@
 
     if (tabName === 'timetable') {
       loadTimetable();
+    } else if (tabName === 'school-timetable') {
+      loadFullTimetable();
     } else if (tabName === 'feedback') {
       loadHistory();
     }
@@ -2054,11 +2260,79 @@
           renderSchoolTeacherDatalist();
         }
         $('#ttCellModal').classList.add('hidden');
-        toast('单节课表已保存并更新本校教师名单', 'success');
-        loadTimetable();
+        state.fullTimetable = null;
+        toast('长期课表已保存，下周及以后自动按新任课老师生效！', 'success');
+        if (state.activeTab === 'timetable') loadTimetable();
+        if (state.activeTab === 'school-timetable') loadFullTimetable(true);
       } catch (err) {
         toast(err.message, 'error');
       }
+    });
+
+    // Add New Teacher buttons (from 课表, 全校课表, 班级登记卡片, 换课弹窗)
+    $('#btnAddTeacherFromTt')?.addEventListener('click', () => openAddTeacherModal());
+    $('#btnAddTeacherFromFullTt')?.addEventListener('click', () => openAddTeacherModal());
+    $('#btnImportFullTimetable')?.addEventListener('click', () => $('#timetableFileInput')?.click());
+    $('#btnSaveNewTeacherFromEntry')?.addEventListener('click', () => quickAddNewTeacher($('#efTeacher').value, '#efTeacher'));
+    $('#btnSaveNewTeacherFromSub')?.addEventListener('click', () => quickAddNewTeacher($('#subTeacherInput').value, '#subTeacherInput'));
+
+    $('#btnCloseAddTeacherModal')?.addEventListener('click', () => $('#addTeacherModal').classList.add('hidden'));
+    $('#btnCancelAddTeacher')?.addEventListener('click', () => $('#addTeacherModal').classList.add('hidden'));
+    $('#addTeacherForm')?.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const raw = $('#addTeacherNameInput').value.trim();
+      if (!raw) return;
+      const res = await quickAddNewTeacher(raw);
+      if (res) {
+        $('#addTeacherModal').classList.add('hidden');
+      }
+    });
+
+    // Full School Timetable (全校课表) interactive filters & cell click -> long-term swap editor
+    $('#fullTtModePills')?.addEventListener('click', e => {
+      const p = e.target.closest('.pill');
+      if (!p) return;
+      if (!state.fullTtFilter) state.fullTtFilter = { mode: 'class', grade: '七年级', classCode: '', q: '' };
+      state.fullTtFilter.mode = p.dataset.val;
+      renderFullTimetable();
+      if (state.fullTtFilter.mode === 'teacher') {
+        setTimeout(() => $('#fullTtSearchInput')?.focus(), 30);
+      }
+    });
+
+    $('#fullTtGradePills')?.addEventListener('click', e => {
+      const p = e.target.closest('.pill');
+      if (!p) return;
+      if (!state.fullTtFilter) state.fullTtFilter = { mode: 'class', grade: '七年级', classCode: '', q: '' };
+      state.fullTtFilter.grade = p.dataset.val;
+      state.fullTtFilter.classCode = '';
+      renderFullTimetable();
+    });
+
+    $('#fullTtClassStrip')?.addEventListener('click', e => {
+      const b = e.target.closest('.full-tt-class-btn');
+      if (!b) return;
+      if (!state.fullTtFilter) state.fullTtFilter = { mode: 'class', grade: '七年级', classCode: '', q: '' };
+      state.fullTtFilter.classCode = b.dataset.class;
+      renderFullTimetable();
+    });
+
+    $('#fullTtSearchInput')?.addEventListener('input', e => {
+      if (!state.fullTtFilter) state.fullTtFilter = { mode: 'class', grade: '七年级', classCode: '', q: '' };
+      state.fullTtFilter.q = e.target.value.trim();
+      renderFullTimetable();
+    });
+
+    $('#fullTtTableWrap')?.addEventListener('click', e => {
+      const target = e.target.closest('.ftt-cell, .ftt-teacher-entry');
+      if (!target) return;
+      const classCode = target.dataset.class;
+      const weekday = Number(target.dataset.wd);
+      const slotKey = target.dataset.slot;
+      const existing = (state.fullTimetable?.lessons || []).find(
+        l => l.classCode === classCode && Number(l.weekday) === weekday && l.slotKey === slotKey
+      );
+      openTtCellEditorFromLesson(existing || { classCode, weekday, slotKey, subject: '', teacher: '', room: '', oddTeacher: '', evenTeacher: '' });
     });
 
     // Multi-term switcher & creator
@@ -2069,12 +2343,14 @@
         state.terms = res.terms;
         state.settings = res.settings;
         state.schoolTeachers = res.schoolTeachers || [];
+        state.fullTimetable = null;
         renderSchoolTeacherDatalist();
         renderTermControls();
         renderGradeTabLabels();
         renderSettingsForm();
         await loadDay(state.currentDate);
         await loadHistory();
+        if (state.activeTab === 'school-timetable') loadFullTimetable(true);
         toast(`已切换到：${res.activeTerm.name}`, 'success');
       } catch (err) {
         toast(err.message, 'error');
@@ -2147,6 +2423,7 @@
         state.terms = res.terms;
         state.settings = res.settings;
         state.schoolTeachers = res.schoolTeachers || [];
+        state.fullTimetable = null;
         renderSchoolTeacherDatalist();
         renderTermControls();
         renderGradeTabLabels();
@@ -2154,7 +2431,7 @@
         $('#newTermModal').classList.add('hidden');
         await loadDay(state.currentDate);
         await loadHistory();
-        toast(`已开启新学期【${res.activeTerm.name}】，现在请到“查上课老师”导入新学期课表 Excel！`, 'success');
+        toast(`已开启新学期【${res.activeTerm.name}】，现在请到“课表”或“全校课表”上传新学期课表 Excel！`, 'success');
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -2224,7 +2501,7 @@
       }
     });
 
-    // Timetable Excel import
+    // Timetable Excel import (syncs both 课表 & 全校课表 automatically!)
     $('#btnImportTimetable').addEventListener('click', () => $('#timetableFileInput').click());
     $('#timetableFileInput').addEventListener('change', async e => {
       const file = e.target.files[0];
@@ -2233,8 +2510,14 @@
       fd.append('file', file);
       try {
         const res = await api('/api/timetable/import', { method: 'POST', body: fd });
-        toast(`课表导入成功：${res.classCount} 个班，共 ${res.entryCount} 条课时`, 'success');
-        loadTimetable();
+        state.fullTimetable = null;
+        if (res.schoolTeachers) {
+          state.schoolTeachers = res.schoolTeachers;
+          renderSchoolTeacherDatalist();
+        }
+        toast(`课表导入成功：${res.classCount} 个班，共 ${res.entryCount} 条课时（全校课表已同步更新）`, 'success');
+        if (state.activeTab === 'timetable') loadTimetable();
+        if (state.activeTab === 'school-timetable') loadFullTimetable(true);
       } catch (err) {
         toast(err.message, 'error');
       } finally {
@@ -2499,11 +2782,10 @@
               ctx.fillText(String(e.period_num || c.periodNum || ''), colX[ci] + c.w / 2, cursorY + h / 2);
             } else if (c.key.endsWith(':teacher')) {
               const tName = e.teacher || '';
-              const subSuffix = Number(e.is_substitute) === 1 && tName ? ' [调]' : '';
               ctx.fillStyle = '#0f172a';
-              ctx.font = `${subSuffix ? '600' : '400'} 13px ${FONT_FAMILY}`;
+              ctx.font = `400 13px ${FONT_FAMILY}`;
               ctx.textAlign = 'center';
-              ctx.fillText(`${tName}${subSuffix}`, colX[ci] + c.w / 2, cursorY + h / 2);
+              ctx.fillText(tName, colX[ci] + c.w / 2, cursorY + h / 2);
             } else if (c.key.endsWith(':content')) {
               const lines = cellLines[c.slot] || [''];
               ctx.fillStyle = '#1e293b';

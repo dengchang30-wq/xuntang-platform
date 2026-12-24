@@ -444,17 +444,26 @@ app.post('/api/patrol/:date/grade-slot', (req, res) => {
   }
 });
 
-// Register a mid-semester new/returning school teacher (e.g. 新进/休完产假返岗) into active term roster
+// Register 1 or more mid-semester new/returning school teachers (e.g. 新进/休完产假返岗) into active term roster
 app.post('/api/teachers/roster', (req, res) => {
   try {
-    const { name } = req.body || {};
-    const added = db.addExtraTeacher(name);
+    const raw = String(req.body?.name || '').trim();
+    const names = raw.split(/[/、,，\s\n]+/).map(s => s.trim()).filter(Boolean);
+    if (names.length === 0) {
+      return res.status(400).json({ error: '请输入要添加的老师姓名' });
+    }
+    let lastAdded = null;
+    const addedList = [];
+    for (const n of names) {
+      lastAdded = db.addExtraTeacher(n);
+      addedList.push(lastAdded.teacher);
+    }
     broadcast({
       type: 'settings_updated',
-      settings: added.settings,
-      schoolTeachers: added.schoolTeachers
+      settings: lastAdded.settings,
+      schoolTeachers: lastAdded.schoolTeachers
     });
-    res.json({ ok: true, ...added });
+    res.json({ ok: true, added: addedList, ...lastAdded });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -862,6 +871,52 @@ app.get('/api/patrol/:date/export', async (req, res) => {
 });
 
 // ===== Timetable APIs =====
+
+app.get('/api/timetable/full', (req, res) => {
+  try {
+    const activeTerm = db.getActiveTerm();
+    const settings = db.getSettings();
+    const grade = req.query.grade || 'all';
+    const classCode = String(req.query.classCode || '').trim();
+    const query = String(req.query.q || '').trim();
+
+    let rows = db.getTimetableLessons({
+      weekday: null,
+      slotKey: 'all',
+      grade,
+      query
+    });
+    if (classCode) {
+      rows = rows.filter(r => r.class_code === classCode);
+    }
+
+    const lessons = rows.map(l => ({
+      classCode: l.class_code,
+      grade: l.grade,
+      classNum: l.class_num,
+      weekday: l.weekday,
+      slotKey: l.slot_key,
+      periodNum: l.period_num,
+      subject: l.subject || '',
+      teacher: l.teacher || '',
+      room: l.room || '',
+      oddSubject: l.odd_subject || '',
+      oddTeacher: l.odd_teacher || '',
+      evenSubject: l.even_subject || '',
+      evenTeacher: l.even_teacher || ''
+    }));
+
+    res.json({
+      termId: activeTerm.id,
+      termName: activeTerm.name,
+      classes: settings.classes,
+      schoolTeachers: db.getSchoolTeacherRoster(),
+      lessons
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 app.get('/api/timetable', (req, res) => {
   try {
