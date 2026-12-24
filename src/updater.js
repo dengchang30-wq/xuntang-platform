@@ -49,54 +49,72 @@ async function fetchWithTimeout(url, timeoutMs = 8000) {
 }
 
 /**
- * China No-VPN Mirror Chain:
- * Uses jsDelivr China-accessible CDN edges + domestic GitHub proxies + raw GitHub fallback.
- * Queries data.jsdelivr.com first for the latest git tag so CDN never serves stale cache!
+ * China No-VPN Mirror Chain with 0-second freshness:
+ * 1. Probes China proxies + jsDelivr + GitHub in parallel to discover the highest manifest version immediately.
+ * 2. Downloads every verified file from immutable tag URL (@vX.Y.Z) via jsDelivr China CDN edges with automatic failover.
  */
 async function resolveLatestRefAndMirror(repo, branch = 'main') {
   const t0 = Date.now();
-  let tagRef = null;
+  const candidates = [];
 
-  try {
-    const metaBuf = await fetchWithTimeout(`https://data.jsdelivr.com/v1/package/gh/${repo}`, 6000);
-    const meta = JSON.parse(metaBuf.toString('utf8'));
-    if (meta?.versions && meta.versions.length > 0) {
-      tagRef = `v${meta.versions[0].replace(/^v/, '')}`;
-    } else if (meta?.tags?.latest) {
-      tagRef = `v${String(meta.tags.latest).replace(/^v/, '')}`;
+  const probeManifest = async (name, url, baseUrl) => {
+    const buf = await fetchWithTimeout(url, 6500);
+    const manifest = JSON.parse(buf.toString('utf8'));
+    if (manifest && manifest.version && Array.isArray(manifest.files)) {
+      return { name, manifest, baseUrl };
     }
-  } catch {
-    // Fall back to branch / proxies below
-  }
+    throw new Error('Invalid manifest');
+  };
 
-  const refForCdn = tagRef || branch;
-  const mirrors = [
-    { name: 'jsDelivr 国内加速节点 (cdn)', baseUrl: `https://cdn.jsdelivr.net/gh/${repo}@${refForCdn}` },
-    { name: 'jsDelivr Fastly 节点', baseUrl: `https://fastly.jsdelivr.net/gh/${repo}@${refForCdn}` },
-    { name: 'jsDelivr Gcore 节点', baseUrl: `https://gcore.jsdelivr.net/gh/${repo}@${refForCdn}` },
-    { name: '国内镜像代理 (ghfast)', baseUrl: `https://ghfast.top/https://raw.githubusercontent.com/${repo}/${branch}` },
-    { name: '国内镜像代理 (gh-proxy)', baseUrl: `https://gh-proxy.com/https://raw.githubusercontent.com/${repo}/${branch}` },
-    { name: 'GitHub 直连', baseUrl: `https://raw.githubusercontent.com/${repo}/${branch}` }
+  const jsDelivrTagProbe = async () => {
+    const metaBuf = await fetchWithTimeout(`https://data.jsdelivr.com/v1/package/gh/${repo}`, 5500);
+    const meta = JSON.parse(metaBuf.toString('utf8'));
+    const latestTag = (meta?.versions && meta.versions.length > 0)
+      ? `v${String(meta.versions[0]).replace(/^v/, '')}`
+      : (meta?.tags?.latest ? `v${String(meta.tags.latest).replace(/^v/, '')}` : branch);
+    const baseUrl = `https://cdn.jsdelivr.net/gh/${repo}@${latestTag}`;
+    return probeManifest('jsDelivr 国内加速节点 (cdn)', `${baseUrl}/manifest.json`, baseUrl);
+  };
+
+  const probes = [
+    jsDelivrTagProbe(),
+    probeManifest('国内镜像代理 (ghfast)', `https://ghfast.top/https://raw.githubusercontent.com/${repo}/${branch}/manifest.json`, `https://ghfast.top/https://raw.githubusercontent.com/${repo}/${branch}`),
+    probeManifest('国内镜像代理 (gh-proxy)', `https://gh-proxy.com/https://raw.githubusercontent.com/${repo}/${branch}/manifest.json`, `https://gh-proxy.com/https://raw.githubusercontent.com/${repo}/${branch}`),
+    probeManifest('jsDelivr Fastly 节点', `https://fastly.jsdelivr.net/gh/${repo}@${branch}/manifest.json`, `https://fastly.jsdelivr.net/gh/${repo}@${branch}`),
+    probeManifest('GitHub 直连', `https://raw.githubusercontent.com/${repo}/${branch}/manifest.json`, `https://raw.githubusercontent.com/${repo}/${branch}`)
   ];
 
-  const errors = [];
-  for (const m of mirrors) {
-    try {
-      const manifestBuf = await fetchWithTimeout(`${m.baseUrl}/manifest.json`, 7000);
-      const manifest = JSON.parse(manifestBuf.toString('utf8'));
-      if (manifest && manifest.version && Array.isArray(manifest.files)) {
-        return {
-          mirror: m,
-          mirrors,
-          manifest,
-          elapsedMs: Date.now() - t0
-        };
-      }
-    } catch (err) {
-      errors.push(`${m.name}: ${err.message}`);
-    }
+  const settled = await Promise.allSettled(probes);
+  for (const s of settled) {
+    if (s.status === 'fulfilled') candidates.push(s.value);
   }
-  throw new Error(`暂时无法连接更新节点（${errors.slice(0, 2).join('；')}）`);
+
+  if (candidates.length === 0) {
+    const errs = settled.map(s => s.reason?.message || 'timeout').slice(0, 3).join('；');
+    throw new Error(`暂时无法连接国内更新节点（${errs}）`);
+  }
+
+  // Pick the highest version across all reachable mirrors (zero stale CDN lag!)
+  candidates.sort((a, b) => compareSemver(b.manifest.version, a.manifest.version));
+  const best = candidates[0];
+  const tagRef = `v${String(best.manifest.version).replace(/^v/, '')}`;
+
+  // Build immutable-tag CDN mirror list first for fast no-VPN China downloads
+  const mirrors = [
+    { name: 'jsDelivr 国内加速节点 (cdn)', baseUrl: `https://cdn.jsdelivr.net/gh/${repo}@${tagRef}` },
+    { name: 'jsDelivr Fastly 节点', baseUrl: `https://fastly.jsdelivr.net/gh/${repo}@${tagRef}` },
+    { name: 'jsDelivr Gcore 节点', baseUrl: `https://gcore.jsdelivr.net/gh/${repo}@${tagRef}` },
+    { name: '国内镜像代理 (ghfast)', baseUrl: `https://ghfast.top/https://raw.githubusercontent.com/${repo}/${tagRef}` },
+    { name: '国内镜像代理 (gh-proxy)', baseUrl: `https://gh-proxy.com/https://raw.githubusercontent.com/${repo}/${tagRef}` },
+    { name: 'GitHub 直连', baseUrl: `https://raw.githubusercontent.com/${repo}/${tagRef}` }
+  ];
+
+  return {
+    mirror: mirrors[0],
+    mirrors,
+    manifest: best.manifest,
+    elapsedMs: Date.now() - t0
+  };
 }
 
 function compareSemver(a, b) {

@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1",
-  "notes": "首发稳定版：多学期管理、一键升年级、离线中文语音识别、语音换课本校名单校准、课表单格微调、学期累计总表Excel、国内免VPN一键同步",
-  "updatedAt": "2026-12-24T06:53:34.810Z",
+  "version": "1.0.2",
+  "notes": "正式同步版：多学期管理、一键升年级、离线中文语音、语音换课本校校准、课表单格微调、学期累计总表Excel、0延迟国内免VPN一键同步",
+  "updatedAt": "2026-12-24T06:54:12.347Z",
   "files": [
     {
       "path": "package.json",
@@ -70,8 +70,8 @@
     },
     {
       "path": "src/updater.js",
-      "sha256": "516c3038709648f840c1e8137fe985f4fea6d49a8de549cbc4b94025c714e54c",
-      "size": 8919
+      "sha256": "2a08b155ec83b2f24e4dd834d7d0e8148a71572e7349c31cd9ea6dc215235d41",
+      "size": 10449
     },
     {
       "path": "src/voiceParser.js",
