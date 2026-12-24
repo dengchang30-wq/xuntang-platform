@@ -8,7 +8,7 @@ const { resolveLessonForWeek } = require('./timetableParser');
 const { matchSchoolTeacher, findRosterTeacherInText } = require('./teacherMatcher');
 
 const CN_DIGIT = {
-  '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4,
+  '零': 0, '〇': 0, '洞': 0, '一': 1, '幺': 1, '二': 2, '两': 2, '三': 3, '四': 4,
   '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10
 };
 
@@ -34,11 +34,46 @@ function cnToInt(str) {
   return CN_DIGIT[str] ?? null;
 }
 
-function normalizeSpokenNumbers(text) {
-  return text.replace(/([二两][二三四五六七八九][零〇一二三四五六七八九]{2})(班)?/g, (m, digits, ban) => {
-    const num = [...digits].map(ch => CN_DIGIT[ch]).join('');
-    return `${num}${ban || ''}`;
+/**
+ * Patrol-domain phonetic post-correction for common ASR homophone slips
+ * (class codes, periods, teacher swaps, seats, praise & discipline keywords).
+ */
+function correctPatrolTranscript(text) {
+  let s = String(text || '');
+  // Spoken 4-digit class codes including 幺/洞/山 slips + 版/办/般 -> 班
+  s = s.replace(/([二两][二三四五六七八九][零〇洞一幺二三四五六七八九][零〇洞一幺二三四五六七八九山])([班版办般])?/g, (m, digits, ban) => {
+    const map = { ...CN_DIGIT, '山': 3 };
+    const num = [...digits].map(ch => map[ch]).join('');
+    return `${num}${ban ? '班' : ''}`;
   });
+  s = s.replace(/(2\d{3})\s*[版办般]/g, '$1班');
+  // Periods & slots
+  s = s.replace(/早自息|早子习|早字习|早自信|早自习课/g, '早自习');
+  s = s.replace(/地\s*([1-7一二三四五六七])\s*节/g, '第$1节');
+  // Swap / substitution verbs
+  s = s.replace(/换乘|换称|换层|换成呢/g, '换成');
+  s = s.replace(/改喂|改味/g, '改为');
+  s = s.replace(/带课|戴课/g, '代课');
+  s = s.replace(/体课/g, '替课');
+  // Seats
+  s = s.replace(/第\s*([0-9一二三四五六七八九十]+)\s*[足租]/g, '第$1组');
+  s = s.replace(/到数|倒树|道数|导数/g, '倒数');
+  s = s.replace(/(倒数\s*第?|第)\s*([0-9一二三四五六七八九十]+)\s*[为味]/g, '$1$2位');
+  // Common classroom behaviors (sleep / praise / other)
+  s = s.replace(/水觉|睡叫|睡着觉|趴着水/g, '睡觉');
+  s = s.replace(/打科睡|打克睡|打壳睡/g, '打瞌睡');
+  s = s.replace(/大声送读|大声宋读/g, '大声诵读');
+  s = s.replace(/认真听将|认真听江/g, '认真听讲');
+  s = s.replace(/认真停写|认真听鞋/g, '认真听写');
+  s = s.replace(/认真作题|认真坐题/g, '认真做题');
+  s = s.replace(/电子手标/g, '电子手表');
+  s = s.replace(/弄牌球/g, '弄排球');
+  s = s.replace(/玩手基/g, '玩手机');
+  return s;
+}
+
+function normalizeSpokenNumbers(text) {
+  return correctPatrolTranscript(text);
 }
 
 function extractClassCode(segment, classesList = []) {
@@ -422,5 +457,6 @@ function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 
 module.exports = {
   parseVoiceText,
   classifyAndBuildContent,
-  formatSeatLocation
+  formatSeatLocation,
+  correctPatrolTranscript
 };

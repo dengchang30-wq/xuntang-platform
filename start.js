@@ -72,9 +72,10 @@ async function downloadFileWithProgress(url, destPath, label) {
 }
 
 async function ensureWindowsVoicePack() {
-  const modelDir = path.join(rootDir, 'models', 'sherpa-onnx-paraformer-zh-small-2024-03-09');
-  const modelFile = path.join(modelDir, 'model.int8.onnx');
-  const tokensFile = path.join(modelDir, 'tokens.txt');
+  const svDir = path.join(rootDir, 'models', 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09');
+  const svModel = path.join(svDir, 'model.int8.onnx');
+  const svTokens = path.join(svDir, 'tokens.txt');
+  const pfModel = path.join(rootDir, 'models', 'sherpa-onnx-paraformer-zh-small-2024-03-09', 'model.int8.onnx');
   const winBinPath = path.join(rootDir, 'node_modules', 'sherpa-onnx-win-x64', 'sherpa-onnx.node');
 
   // 1. Ensure Windows x64 sherpa-onnx binary via Alibaba npmmirror (China CDN, no VPN!)
@@ -92,70 +93,48 @@ async function ensureWindowsVoicePack() {
     }
   }
 
-  // 2. Ensure 74MB Paraformer-zh Chinese model via China domestic mirrors (Alibaba ModelScope -> gh-proxy -> hf-mirror -> HuggingFace)
-  if (!fs.existsSync(modelFile) || !fs.existsSync(tokensFile)) {
-    console.log('[首次配置 2/2] 正在通过国内免 VPN 高速镜像下载免费离线中文语音模型（约 74MB，只需下载这一次）...');
-    let ok = false;
-
-    const archiveMirrors = [
+  // 2. Ensure upgraded SenseVoiceSmall-int8 (226MB, anti-noise & dialect robust, zero hallucination on silence)
+  if (!fs.existsSync(svModel) || !fs.existsSync(svTokens)) {
+    console.log('[首次配置 2/2] 正在通过阿里云魔搭国内高速镜像升级高精度离线中文语音模型 SenseVoiceSmall（约 226MB，抗噪/方言更准，仅下载这一次）...');
+    const svMirrors = [
       {
-        name: '阿里云魔搭社区国内镜像 (ModelScope)',
-        url: 'https://modelscope.cn/models/zhaochaoqun/sherpa-onnx-asr-models/resolve/master/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2'
+        name: '阿里云魔搭社区国内镜像 1 (ModelScope)',
+        base: 'https://modelscope.cn/models/Mr7Cat/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09/resolve/master'
       },
       {
-        name: '国内加速节点 (gh-proxy)',
-        url: 'https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2'
+        name: '阿里云魔搭社区国内镜像 2 (ModelScope)',
+        base: 'https://modelscope.cn/models/poloniumrock/SenseVoiceSmallOnnx/resolve/master'
+      },
+      {
+        name: '国内镜像 (hf-mirror)',
+        base: 'https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09/resolve/main'
       }
     ];
 
-    for (const m of archiveMirrors) {
-      const tmpTar = path.join(rootDir, 'data', 'paraformer.tar.bz2');
+    let ok = false;
+    for (const m of svMirrors) {
       try {
         console.log(`  尝试节点：${m.name}...`);
-        await downloadFileWithProgress(m.url, tmpTar, '中文语音模型');
-        console.log('  正在解压语音模型到 models 目录...');
-        fs.mkdirSync(path.join(rootDir, 'models'), { recursive: true });
-        const tr = spawnSync('tar', ['-xf', tmpTar, '-C', path.join(rootDir, 'models')], { stdio: 'inherit' });
-        if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
-        if (tr.status === 0 && fs.existsSync(modelFile) && fs.existsSync(tokensFile)) {
-          ok = true;
-          console.log('[完成] 离线中文语音模型已就绪，以后永久免费离线可用！\n');
-          break;
+        if (!fs.existsSync(svTokens)) {
+          await downloadFileWithProgress(`${m.base}/tokens.txt`, svTokens, '词表 tokens.txt');
         }
-        throw new Error('解压未找到模型文件');
+        if (!fs.existsSync(svModel)) {
+          await downloadFileWithProgress(`${m.base}/model.int8.onnx`, svModel, 'SenseVoice 高精度模型');
+        }
+        ok = true;
+        console.log('[完成] SenseVoiceSmall 高精度离线语音模型已就绪，以后永久免费离线可用！\n');
+        break;
       } catch (err) {
         console.log(`  ${m.name} 失败：${err.message}`);
-        if (fs.existsSync(tmpTar)) { try { fs.unlinkSync(tmpTar); } catch {} }
       }
     }
 
     if (!ok) {
-      const directMirrors = [
-        { name: '国内镜像 (hf-mirror)', base: 'https://hf-mirror.com/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' },
-        { name: 'HuggingFace 直连', base: 'https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' }
-      ];
-      for (const m of directMirrors) {
-        try {
-          console.log(`  尝试备用节点：${m.name}...`);
-          if (!fs.existsSync(tokensFile)) {
-            await downloadFileWithProgress(`${m.base}/tokens.txt`, tokensFile, '词表 tokens.txt');
-          }
-          if (!fs.existsSync(modelFile)) {
-            await downloadFileWithProgress(`${m.base}/model.int8.onnx`, modelFile, '中文语音模型');
-          }
-          ok = true;
-          console.log('[完成] 离线中文语音模型已就绪，以后永久免费离线可用！\n');
-          break;
-        } catch (err) {
-          console.log(`  ${m.name} 失败：${err.message}`);
-        }
+      if (fs.existsSync(pfModel)) {
+        console.log('[提示] 高精度模型暂未下载完成，本次先使用已有的本地模型（手机/电脑输入法语音也随时可用），下次启动会自动续下。\n');
+      } else {
+        console.log('[提示] 离线语音模型暂未下载完成（巡堂表格、查老师、输入法语音、自动反馈与 Excel 导出均已可正常使用），下次启动会自动续下。\n');
       }
-    }
-
-    if (!ok) {
-      console.log('[提示] 离线语音模型暂未下载完成（巡堂表格、查老师、自动反馈与 Excel 导出均已可正常使用），下次启动会自动续下。');
-      console.log('       也可手动浏览器下载（免 VPN）：https://modelscope.cn/models/zhaochaoqun/sherpa-onnx-asr-models/resolve/master/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2');
-      console.log('       解压后把 sherpa-onnx-paraformer-zh-small-2024-03-09 文件夹放入本目录的 models 文件夹即可。\n');
     }
   }
 }

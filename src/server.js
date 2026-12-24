@@ -21,7 +21,7 @@ const {
   getPeriodMeta
 } = require('./constants');
 const { parseTimetableExcel, resolveLessonForWeek } = require('./timetableParser');
-const { parseVoiceText } = require('./voiceParser');
+const { parseVoiceText, correctPatrolTranscript } = require('./voiceParser');
 const { matchSchoolTeacher } = require('./teacherMatcher');
 const { generateFeedbackReports } = require('./feedbackGenerator');
 const { exportPatrolExcelBuffer, exportWeekExcelBuffer, exportTermExcelBuffer } = require('./excelExporter');
@@ -305,7 +305,13 @@ app.post('/api/asr', upload.single('audio'), (req, res) => {
       return res.status(400).json({ error: '未收到录音数据' });
     }
     const result = asr.transcribeWavBuffer(req.file.buffer);
-    res.json(result);
+    const rawText = result.text || '';
+    const corrected = rawText ? correctPatrolTranscript(rawText) : '';
+    res.json({
+      ...result,
+      rawText,
+      text: corrected
+    });
   } catch (err) {
     res.status(500).json({ error: `离线语音识别失败：${err.message}` });
   }

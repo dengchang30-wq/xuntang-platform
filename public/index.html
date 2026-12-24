@@ -71,11 +71,6 @@
         <span>自动反馈与导出</span>
         <span class="badge-dot" id="feedbackStatusBadge">待完成</span>
       </button>
-      <button class="nav-tab" data-tab="chat">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span>四人实时对话</span>
-        <span class="unread-badge hidden" id="desktopUnreadBadge">0</span>
-      </button>
       <button class="nav-tab" data-tab="settings">
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>排班与设置</span>
@@ -111,12 +106,12 @@
         </div>
       </div>
 
-      <!-- Mobile-First Offline Voice Quick-Log Card -->
+      <!-- Mobile-First Voice Quick-Log Card (Direct-to-Table) -->
       <div class="card voice-card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">语音速记登记 <span class="badge-dot done" id="asrStatusPill">本地离线免费识别</span></h2>
-            <p class="card-desc">点<strong>“开始语音说话”</strong>直接录音转文字（纯本地离线，0 费用免 VPN），也可直接打字或用手机键盘语音；只需说有问题或要表扬的班，其余自动标 <strong>A</strong></p>
+            <h2 class="card-title">语音速记入表 <span class="badge-dot done" id="asrStatusPill">本地离线识别</span></h2>
+            <p class="card-desc">直接说出<strong>换课、表扬或不良行为</strong>自动写入下方巡堂表（其余未登记班自动标 <strong>A</strong>）。最准用法：点下方输入框按<strong>手机键盘话筒</strong>或电脑 <strong>Win+H</strong> 说话（说完自动解析），也可直接点“本地语音说话”</p>
           </div>
           <div class="voice-default-period">
             <label for="voiceDefaultPeriod">默认节次</label>
@@ -137,8 +132,13 @@
           <textarea
             id="voiceInput"
             rows="2"
-            placeholder="例如：“2503班上午第一节，换成罗予成老师，第6组倒数第1位睡觉”&#10;或纯换课：“2503班上午第一节，换成刘子艳老师”（仅匹配本校184位教师姓名，同音字自动校准）"
+            placeholder="点这里用手机键盘语音 / Win+H 或下方按钮直接说，例如：&#10;“2503班上午第一节，换成罗予成老师，第6组倒数第1位睡觉”  或  “2606班早自习认真听写”"
           ></textarea>
+          <div class="mic-meter-bar hidden" id="micMeterBar">
+            <span class="mic-meter-dot"></span>
+            <span class="mic-meter-text" id="micMeterText">正在监听麦克风音量...</span>
+            <div class="mic-meter-track"><div class="mic-meter-fill" id="micMeterFill"></div></div>
+          </div>
           <div class="voice-actions-row">
             <div class="quick-chips" id="voiceQuickChips">
               <button type="button" class="chip" data-insert="换成 老师">语音换课</button>
@@ -150,12 +150,13 @@
               <button type="button" class="chip chip-warn" data-insert="第 组倒数第 位玩电子手表">电子手表</button>
             </div>
             <div class="voice-btn-group">
+              <button type="button" class="btn-outline btn-sm hidden" id="btnReplayLastAudio" title="回听刚才录下的音频，检查麦克风是否清晰">🔊 回听</button>
               <button type="button" class="btn-mic-primary" id="btnBrowserMic">
                 <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-                <span id="micBtnLabel">开始语音说话</span>
+                <span id="micBtnLabel">本地语音说话</span>
               </button>
               <button type="button" class="btn-secondary" id="btnClearVoice">清空</button>
-              <button type="button" class="btn-primary" id="btnParseVoice">智能识别</button>
+              <button type="button" class="btn-primary" id="btnParseVoice">智能识别入表</button>
             </div>
           </div>
           <div class="mic-https-tip hidden" id="micHttpsTip"></div>
@@ -165,10 +166,6 @@
         <div class="voice-preview hidden" id="voicePreviewArea">
           <div class="voice-preview-head">
             <span id="voicePreviewTitle">已识别 0 条巡堂记录（可点击修改后保存）</span>
-            <label class="checkbox-inline">
-              <input type="checkbox" id="chkShareVoiceToChat" checked />
-              <span>同时发到四人对话</span>
-            </label>
           </div>
           <div class="voice-preview-list" id="voicePreviewList"></div>
           <div class="voice-preview-foot">
@@ -327,36 +324,7 @@
       </div>
     </section>
 
-    <!-- ==================== TAB 4: 4-PERSON LIVE CHAT ==================== -->
-    <section class="tab-panel" id="panel-chat">
-      <div class="card chat-card">
-        <div class="chat-header">
-          <div>
-            <h2 class="card-title">巡堂四人实时协作对话</h2>
-            <p class="card-desc" id="chatOnlineSummary">邓畅 · 谭梅娟 · 邹媛 · 高雪洁 实时同步消息</p>
-          </div>
-          <div class="chat-quick-pings">
-            <button type="button" class="chip" data-ping="我开始巡查七年级早自习了">开始巡七年级</button>
-            <button type="button" class="chip" data-ping="我开始巡查八年级上午课了">开始巡八年级</button>
-            <button type="button" class="chip" data-ping="我开始巡查九年级下午课了">开始巡九年级</button>
-            <button type="button" class="chip" data-ping="本轮巡查完毕，已更新表格">本轮巡查完毕</button>
-          </div>
-        </div>
-
-        <div class="chat-messages" id="chatMessages"></div>
-
-        <form class="chat-composer" id="chatForm">
-          <button type="button" class="btn-outline btn-chat-voice" id="btnChatVoice" title="点击录制语音条并自动转文字发送">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-            <span id="chatVoiceLabel">发语音</span>
-          </button>
-          <input type="text" id="chatInput" placeholder="输入文字，或点左侧【发语音】直接录语音条+自动转文字..." autocomplete="off" />
-          <button type="submit" class="btn-primary">发送</button>
-        </form>
-      </div>
-    </section>
-
-    <!-- ==================== TAB 5: SCHEDULE, MULTI-TERM & SYNC SETTINGS ==================== -->
+    <!-- ==================== TAB 4: SCHEDULE, MULTI-TERM & SYNC SETTINGS ==================== -->
     <section class="tab-panel" id="panel-settings">
       <!-- Multi-Term & Online Sync Row -->
       <div class="settings-grid" style="margin-bottom:16px">
@@ -467,15 +435,8 @@
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
       <span>反馈</span>
     </button>
-    <button class="mobile-nav-btn" data-tab="chat">
-      <span class="mobile-nav-icon-wrap">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        <span class="unread-badge hidden" id="mobileUnreadBadge">0</span>
-      </span>
-      <span>对话</span>
-    </button>
     <button class="mobile-nav-btn" data-tab="settings">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       <span>设置</span>
     </button>
   </nav>
@@ -487,7 +448,7 @@
         <h3>请选择当前巡堂老师</h3>
         <button class="icon-btn" id="btnCloseUserModal" aria-label="关闭">✕</button>
       </div>
-      <p class="modal-sub">系统会自动记住您的身份，所有巡堂登记与实时对话均自动标注您的姓名</p>
+      <p class="modal-sub">系统会自动记住您的身份，所有巡堂登记均自动标注您的姓名并同步给其他老师</p>
       <div class="teacher-picker-grid" id="teacherPickerGrid"></div>
     </div>
   </div>
@@ -599,7 +560,6 @@
         <div class="modal-footer">
           <div class="modal-footer-left">
             <button type="button" class="btn-danger-text" id="btnDeleteEntry">清空此格</button>
-            <button type="button" class="btn-outline btn-sm" id="btnDiscussEntry">发到四人对话</button>
           </div>
           <div class="modal-footer-right">
             <button type="button" class="btn-secondary" id="btnCancelEntry">取消</button>

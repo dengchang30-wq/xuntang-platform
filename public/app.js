@@ -23,12 +23,12 @@
     entries: [],
     feedback: null,
     history: [],
-    chatMessages: [],
-    unreadChat: 0,
     activeTab: 'patrol',
     activeGrade: '七年级',
     mobileSlot: 'early',
     voicePreviewItems: [],
+    lastAudioUrl: null,
+    voiceAutoParseTimer: null,
     ttFilter: {
       weekday: 1,
       slotKey: 'am1',
@@ -37,22 +37,24 @@
       q: ''
     },
     ws: null,
-    patrolRecorder: null,
-    chatRecorder: null
+    patrolRecorder: null
   };
 
-  // ==================== PURE-JS 16kHz PCM WAV RECORDER ====================
+  // ==================== HIGH-QUALITY 16kHz PCM WAV RECORDER ====================
   class WavRecorder {
     constructor() {
       this.stream = null;
       this.ctx = null;
       this.source = null;
       this.processor = null;
+      this.muteGain = null;
       this.chunks = [];
       this.sampleRate = 16000;
       this.startedAt = 0;
       this.timer = null;
       this.recording = false;
+      this.currentLevel = 0;
+      this.peakLevel = 0;
     }
 
     async start(onTick) {
@@ -64,39 +66,59 @@
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           channelCount: 1,
-          echoCancellation: true,
+          echoCancellation: false,
           noiseSuppression: true,
           autoGainControl: true
         }
       });
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
+      if (this.ctx.state === 'suspended') {
+        await this.ctx.resume();
+      }
       this.sampleRate = this.ctx.sampleRate;
       this.source = this.ctx.createMediaStreamSource(this.stream);
       this.processor = this.ctx.createScriptProcessor(4096, 1, 1);
+      this.muteGain = this.ctx.createGain();
+      this.muteGain.gain.value = 0;
       this.chunks = [];
+      this.currentLevel = 0;
+      this.peakLevel = 0;
 
       this.processor.onaudioprocess = ev => {
         if (!this.recording) return;
         const input = ev.inputBuffer.getChannelData(0);
-        this.chunks.push(new Float32Array(input));
+        const copy = new Float32Array(input);
+        this.chunks.push(copy);
+        let sumSq = 0;
+        let maxAbs = 0;
+        for (let i = 0; i < copy.length; i++) {
+          const v = copy[i];
+          const av = Math.abs(v);
+          if (av > maxAbs) maxAbs = av;
+          sumSq += v * v;
+        }
+        const rms = Math.sqrt(sumSq / copy.length);
+        this.currentLevel = Math.min(100, Math.round(rms * 420));
+        if (maxAbs > this.peakLevel) this.peakLevel = maxAbs;
       };
 
       this.source.connect(this.processor);
-      this.processor.connect(this.ctx.destination);
+      this.processor.connect(this.muteGain);
+      this.muteGain.connect(this.ctx.destination);
       this.recording = true;
       this.startedAt = Date.now();
 
       if (onTick) {
-        onTick(0);
+        onTick(0, 0);
         this.timer = setInterval(() => {
           const sec = Math.floor((Date.now() - this.startedAt) / 1000);
-          onTick(sec);
-        }, 300);
+          onTick(sec, this.currentLevel);
+        }, 120);
       }
     }
 
-    stop() {
+    async stop() {
       this.recording = false;
       if (this.timer) {
         clearInterval(this.timer);
@@ -106,6 +128,7 @@
         this.processor.disconnect();
         this.processor.onaudioprocess = null;
       }
+      if (this.muteGain) this.muteGain.disconnect();
       if (this.source) this.source.disconnect();
       if (this.stream) {
         this.stream.getTracks().forEach(t => t.stop());
@@ -122,24 +145,53 @@
         offset += c.length;
       }
 
-      const samples16k = downsampleFloat32(merged, this.sampleRate, 16000);
+      const samples16k = await resampleFloat32AntiAliased(merged, this.sampleRate, 16000);
       const wavBlob = encodeWav16k(samples16k, 16000);
       const durationSec = Number((samples16k.length / 16000).toFixed(1));
-      return { blob: wavBlob, durationSec };
+      return { blob: wavBlob, durationSec, peakLevel: this.peakLevel };
     }
   }
 
-  function downsampleFloat32(buffer, srcRate, dstRate) {
-    if (srcRate === dstRate || srcRate <= 0) return buffer;
+  async function resampleFloat32AntiAliased(buffer, srcRate, dstRate) {
+    if (srcRate === dstRate || srcRate <= 0 || buffer.length === 0) return buffer;
+    // Prefer native browser OfflineAudioContext polyphase anti-aliased resampler
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (OfflineCtx) {
+      try {
+        const targetLen = Math.max(1, Math.ceil((buffer.length * dstRate) / srcRate));
+        const off = new OfflineCtx(1, targetLen, dstRate);
+        const audioBuf = off.createBuffer(1, buffer.length, srcRate);
+        audioBuf.copyToChannel(buffer, 0);
+        const src = off.createBufferSource();
+        src.buffer = audioBuf;
+        src.connect(off.destination);
+        src.start(0);
+        const rendered = await off.startRendering();
+        return rendered.getChannelData(0);
+      } catch {
+        // Fallback below
+      }
+    }
+    // Boxcar-averaged fallback downsampling (avoids aliasing distortion)
     const ratio = srcRate / dstRate;
     const newLen = Math.max(1, Math.round(buffer.length / ratio));
     const result = new Float32Array(newLen);
-    for (let i = 0; i < newLen; i++) {
-      const idx = i * ratio;
-      const i0 = Math.floor(idx);
-      const i1 = Math.min(buffer.length - 1, i0 + 1);
-      const frac = idx - i0;
-      result[i] = buffer[i0] * (1 - frac) + buffer[i1] * frac;
+    if (ratio > 1) {
+      for (let i = 0; i < newLen; i++) {
+        const start = Math.floor(i * ratio);
+        const end = Math.min(buffer.length, Math.max(start + 1, Math.floor((i + 1) * ratio)));
+        let sum = 0;
+        for (let j = start; j < end; j++) sum += buffer[j];
+        result[i] = sum / (end - start);
+      }
+    } else {
+      for (let i = 0; i < newLen; i++) {
+        const idx = i * ratio;
+        const i0 = Math.floor(idx);
+        const i1 = Math.min(buffer.length - 1, i0 + 1);
+        const frac = idx - i0;
+        result[i] = buffer[i0] * (1 - frac) + buffer[i1] * frac;
+      }
     }
     return result;
   }
@@ -342,16 +394,6 @@
       state.dayInfo = msg.day;
       renderFeedbackView();
       loadHistory();
-    } else if (msg.type === 'chat_message' && msg.date === state.currentDate) {
-      if (!state.chatMessages.some(m => m.id === msg.message.id)) {
-        state.chatMessages.push(msg.message);
-        renderChatMessages();
-        if (state.activeTab !== 'chat' && msg.message.sender !== state.currentUser) {
-          state.unreadChat++;
-          renderUnreadBadge();
-          toast(`${msg.message.sender}: ${msg.message.content.slice(0, 28)}`);
-        }
-      }
     } else if (msg.type === 'settings_updated') {
       state.settings = msg.settings;
       if (msg.schoolTeachers) {
@@ -543,19 +585,13 @@
     state.currentDate = dateStr;
     $('#datePicker').value = dateStr;
 
-    const [patrolData, chatData] = await Promise.all([
-      api(`/api/patrol/${dateStr}`),
-      api(`/api/chat/${dateStr}`)
-    ]);
-
-    state.chatMessages = chatData.messages || [];
+    const patrolData = await api(`/api/patrol/${dateStr}`);
     const wd = parseDateWeekday(dateStr);
     if (wd >= 1 && wd <= 5) {
       state.ttFilter.weekday = wd;
     }
 
     applyDayPayload(patrolData);
-    renderChatMessages();
     renderHistory();
     if (state.activeTab === 'timetable') {
       loadTimetable();
@@ -603,23 +639,6 @@
       const isOn = onlineSet.has(t);
       return `<span title="${t}${isOn ? '（在线）' : '（离线）'}"><i class="presence-dot ${isOn ? '' : 'offline'}"></i> ${escapeHtml(t)}</span>`;
     }).join('');
-
-    const onlineNames = state.settings.teachers.filter(t => onlineSet.has(t));
-    $('#chatOnlineSummary').textContent = onlineNames.length > 0
-      ? `当前在线（${onlineNames.length}/4）：${onlineNames.join('、')}`
-      : '四位巡堂老师实时协作频道';
-  }
-
-  function renderUnreadBadge() {
-    const badges = [$('#desktopUnreadBadge'), $('#mobileUnreadBadge')];
-    for (const b of badges) {
-      if (state.unreadChat > 0) {
-        b.textContent = state.unreadChat > 99 ? '99+' : String(state.unreadChat);
-        b.classList.remove('hidden');
-      } else {
-        b.classList.add('hidden');
-      }
-    }
   }
 
   // ==================== RENDERING: PATROL SHEET ====================
@@ -808,36 +827,48 @@
     }).join('')}</div>`;
   }
 
-  // ==================== OFFLINE VOICE RECORDING (PATROL + CHAT) ====================
+  // ==================== OFFLINE VOICE RECORDING (PATROL DIRECT-TO-TABLE) ====================
   async function togglePatrolVoiceRecording() {
     if (!ensureUserSelected()) return;
     const btn = $('#btnBrowserMic');
     const label = $('#micBtnLabel');
+    const meterBar = $('#micMeterBar');
+    const meterFill = $('#micMeterFill');
+    const meterText = $('#micMeterText');
 
     // Stop and transcribe
     if (state.patrolRecorder && state.patrolRecorder.recording) {
       btn.classList.remove('recording');
+      meterBar.classList.add('hidden');
       label.textContent = '离线识别中...';
       btn.disabled = true;
       try {
-        const { blob } = state.patrolRecorder.stop();
+        const { blob } = await state.patrolRecorder.stop();
         state.patrolRecorder = null;
+
+        // Keep replayable URL so user can verify mic clarity immediately
+        if (state.lastAudioUrl) URL.revokeObjectURL(state.lastAudioUrl);
+        state.lastAudioUrl = URL.createObjectURL(blob);
+        $('#btnReplayLastAudio')?.classList.remove('hidden');
+
         const fd = new FormData();
         fd.append('audio', blob, 'patrol.wav');
         const res = await api('/api/asr', { method: 'POST', body: fd });
-        if (res.text) {
+        if (res.tooQuiet) {
+          toast('麦克风几乎没收到声音，请点【🔊 回听】检查麦克风，或直接点输入框按手机键盘话筒/Win+H 说话', 'error');
+        } else if (res.text) {
           const ta = $('#voiceInput');
           ta.value = ta.value ? `${ta.value}\n${res.text}` : res.text;
-          toast(`识别成功（${res.elapsedMs}ms）：${res.text}`, 'success');
+          toast(`识别完成（${res.elapsedMs}ms）：${res.text}`, 'success');
           await runVoiceParse();
         } else {
-          toast('没有听清说话内容，请靠近麦克风再试一次', 'error');
+          toast('没有听清说话内容，可点【🔊 回听】确认麦克风或靠近再说一次', 'error');
         }
       } catch (err) {
         toast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        label.textContent = '开始语音说话';
+        label.textContent = '本地语音说话';
       }
       return;
     }
@@ -846,60 +877,20 @@
     try {
       $('#micHttpsTip').classList.add('hidden');
       const rec = new WavRecorder();
-      await rec.start(sec => {
+      await rec.start((sec, level) => {
         label.textContent = `录音中 ${sec}s · 点击结束`;
+        meterBar.classList.remove('hidden');
+        meterFill.style.width = `${Math.max(4, level)}%`;
+        meterText.textContent = level > 8
+          ? `已检测到人声（${sec}s）— 说完点“点击结束”`
+          : `正在监听麦克风（${sec}s，请靠近话筒清晰说话）`;
       });
       state.patrolRecorder = rec;
       btn.classList.add('recording');
     } catch (err) {
+      meterBar.classList.add('hidden');
       if (err.code === 'NO_MEDIA_DEVICES' || !window.isSecureContext) {
         showMicSecurityTip();
-      } else {
-        toast(`无法打开麦克风：${err.message}`, 'error');
-      }
-    }
-  }
-
-  async function toggleChatVoiceRecording() {
-    if (!ensureUserSelected()) return;
-    const btn = $('#btnChatVoice');
-    const label = $('#chatVoiceLabel');
-
-    if (state.chatRecorder && state.chatRecorder.recording) {
-      btn.classList.remove('recording');
-      label.textContent = '发送中...';
-      btn.disabled = true;
-      try {
-        const { blob } = state.chatRecorder.stop();
-        state.chatRecorder = null;
-        const fd = new FormData();
-        fd.append('audio', blob, 'chat.wav');
-        fd.append('sender', state.currentUser);
-        const res = await api(`/api/chat/${state.currentDate}/voice`, { method: 'POST', body: fd });
-        if (res.message && !state.chatMessages.some(m => m.id === res.message.id)) {
-          state.chatMessages.push(res.message);
-          renderChatMessages();
-        }
-        toast('语音消息已发送并自动转文字', 'success');
-      } catch (err) {
-        toast(err.message, 'error');
-      } finally {
-        btn.disabled = false;
-        label.textContent = '发语音';
-      }
-      return;
-    }
-
-    try {
-      const rec = new WavRecorder();
-      await rec.start(sec => {
-        label.textContent = `录音 ${sec}s · 点击发送`;
-      });
-      state.chatRecorder = rec;
-      btn.classList.add('recording');
-    } catch (err) {
-      if (err.code === 'NO_MEDIA_DEVICES' || !window.isSecureContext) {
-        toast('手机局域网录音请使用右上角“手机扫码”里的 https:// 链接，或直接用键盘语音输入', 'info');
       } else {
         toast(`无法打开麦克风：${err.message}`, 'error');
       }
@@ -988,7 +979,7 @@
         body: {
           items: state.voicePreviewItems,
           recorder: state.currentUser,
-          shareToChat: $('#chkShareVoiceToChat').checked
+          shareToChat: false
         }
       });
       state.voicePreviewItems = [];
@@ -1125,60 +1116,6 @@
         </div>
       `;
     }).join('');
-  }
-
-  // ==================== CHAT ====================
-  let activeAudioEl = null;
-
-  function renderChatMessages() {
-    const box = $('#chatMessages');
-    if (!state.chatMessages.length) {
-      box.innerHTML = `<div class="chat-empty">今天还没有对话消息，点下方【发语音】直接说一句话或打字同步巡堂进度吧～</div>`;
-      return;
-    }
-    box.innerHTML = state.chatMessages.map(m => {
-      const isSys = m.msg_type === 'system';
-      const isMine = !isSys && m.sender === state.currentUser;
-      const cls = isSys ? 'system' : isMine ? 'mine' : '';
-
-      const audioHtml = m.audio_url ? `
-        <div class="voice-bubble-audio">
-          <button type="button" class="voice-play-btn" data-audio="${escapeHtml(m.audio_url)}">
-            ▶ 播放语音 ${m.audio_duration ? `${m.audio_duration}"` : ''}
-          </button>
-        </div>` : '';
-
-      const bodyHtml = m.audio_url
-        ? `<div class="voice-transcript">${escapeHtml(m.content)}</div>`
-        : escapeHtml(m.content);
-
-      const refHtml = m.refEntry ? `
-        <div class="chat-ref-card" data-class="${m.refEntry.class_code}" data-slot="${m.refEntry.slot}">
-          查看记录：${m.refEntry.class_code}班 ${periodLabelFromSlot(m.refEntry.slot, m.refEntry.period_num)} · ${escapeHtml(m.refEntry.teacher || '')}（点击编辑）
-        </div>` : '';
-
-      return `
-        <div class="chat-row ${cls}">
-          ${!isSys ? `<div class="chat-meta">${escapeHtml(m.sender)} · ${formatTimeHHMM(m.created_at)}</div>` : ''}
-          <div class="chat-bubble">${audioHtml}${bodyHtml}${refHtml}</div>
-        </div>
-      `;
-    }).join('');
-    box.scrollTop = box.scrollHeight;
-  }
-
-  async function sendChatMessage(text, refEntry = null) {
-    if (!ensureUserSelected()) return;
-    const content = String(text || '').trim();
-    if (!content) return;
-    try {
-      await api(`/api/chat/${state.currentDate}`, {
-        method: 'POST',
-        body: { sender: state.currentUser, content, refEntry }
-      });
-    } catch (err) {
-      toast(err.message, 'error');
-    }
   }
 
   // ==================== QUICK SUBSTITUTE TEACHER MODAL ====================
@@ -1429,11 +1366,6 @@
 
     if (tabName === 'timetable') {
       loadTimetable();
-    } else if (tabName === 'chat') {
-      state.unreadChat = 0;
-      renderUnreadBadge();
-      const box = $('#chatMessages');
-      box.scrollTop = box.scrollHeight;
     } else if (tabName === 'feedback') {
       loadHistory();
     }
@@ -1490,6 +1422,29 @@
     });
     $('#btnCommitVoice').addEventListener('click', commitVoiceItems);
     $('#btnBrowserMic').addEventListener('click', togglePatrolVoiceRecording);
+    $('#btnReplayLastAudio')?.addEventListener('click', () => {
+      if (!state.lastAudioUrl) return;
+      const btn = $('#btnReplayLastAudio');
+      const audio = new Audio(state.lastAudioUrl);
+      const orig = btn.textContent;
+      btn.textContent = '🔊 播放中...';
+      audio.onended = () => { btn.textContent = orig; };
+      audio.onerror = () => { btn.textContent = orig; toast('音频播放失败', 'error'); };
+      audio.play().catch(() => { btn.textContent = orig; });
+    });
+    // Auto-parse 1.2s after phone keyboard mic or Windows Win+H finishes dictating a class entry
+    $('#voiceInput').addEventListener('input', () => {
+      if (state.voiceAutoParseTimer) clearTimeout(state.voiceAutoParseTimer);
+      const val = $('#voiceInput').value.trim();
+      if (!val || val.length < 5) return;
+      if (/(2\d{3}|[二两][二三四五六七八九][零〇一幺二三四五六七八九]{2}|[七八九]年级|初[一二三])/.test(val)) {
+        state.voiceAutoParseTimer = setTimeout(() => {
+          if ($('#voiceInput').value.trim() === val) {
+            runVoiceParse();
+          }
+        }, 1200);
+      }
+    });
     $('#voicePreviewList').addEventListener('click', e => {
       const btn = e.target.closest('.vp-pick-teacher');
       if (!btn) return;
@@ -1623,20 +1578,6 @@
       } catch (err) {
         toast(err.message, 'error');
       }
-    });
-
-    $('#btnDiscussEntry').addEventListener('click', async () => {
-      const classCode = $('#efClassCode').value;
-      const slot = $('#efSlot').value;
-      const pNum = slot === 'early' ? 0 : Number($('#efPeriodNum').value);
-      const teacher = $('#efTeacher').value.trim();
-      const content = $('#efContent').value.trim() || '请关注本班情况';
-      await sendChatMessage(
-        `【查课同步】${classCode}班 ${periodLabelFromSlot(slot, pNum)}（${teacher || '任课老师'}）：${content}`,
-        { class_code: classCode, slot, period_num: pNum, teacher }
-      );
-      $('#entryModal').classList.add('hidden');
-      switchTab('chat');
     });
 
     // Timetable filters
@@ -1980,45 +1921,6 @@
       if (!item) return;
       loadDay(item.dataset.date);
       toast(`已切换到 ${item.dataset.date} 巡堂记录`);
-    });
-
-    // Chat
-    $('#chatForm').addEventListener('submit', async e => {
-      e.preventDefault();
-      const input = $('#chatInput');
-      const val = input.value.trim();
-      if (!val) return;
-      input.value = '';
-      await sendChatMessage(val);
-    });
-
-    $('#btnChatVoice').addEventListener('click', toggleChatVoiceRecording);
-
-    $$('.chat-quick-pings .chip').forEach(btn => {
-      btn.addEventListener('click', () => sendChatMessage(btn.dataset.ping));
-    });
-
-    $('#chatMessages').addEventListener('click', e => {
-      const playBtn = e.target.closest('.voice-play-btn');
-      if (playBtn) {
-        if (activeAudioEl) {
-          activeAudioEl.pause();
-          activeAudioEl = null;
-        }
-        const audio = new Audio(playBtn.dataset.audio);
-        activeAudioEl = audio;
-        const origText = playBtn.textContent;
-        playBtn.textContent = '🔊 播放中...';
-        audio.onended = () => { playBtn.textContent = origText; };
-        audio.onerror = () => { playBtn.textContent = origText; toast('音频播放失败', 'error'); };
-        audio.play().catch(() => { playBtn.textContent = origText; });
-        return;
-      }
-
-      const card = e.target.closest('.chat-ref-card');
-      if (card) {
-        openEntryModal(card.dataset.class, card.dataset.slot);
-      }
     });
 
     // Settings save (syncs duty schedule live to header, KPI & history!)

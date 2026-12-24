@@ -1560,7 +1560,7 @@ input:focus, select:focus, textarea:focus {
   background: rgba(255, 255, 255, 0.98);
   border-top: 1px solid var(--border);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .mobile-nav-btn {
@@ -1741,6 +1741,48 @@ input:focus, select:focus, textarea:focus {
 @keyframes micPulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(184, 50, 44, 0.35); }
   50% { box-shadow: 0 0 0 8px rgba(184, 50, 44, 0); }
+}
+
+.mic-meter-bar {
+  margin-top: 8px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: #991b1b;
+}
+
+.mic-meter-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #dc2626;
+  animation: micPulse 1.1s infinite;
+  flex-shrink: 0;
+}
+
+.mic-meter-text {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.mic-meter-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: #fee2e2;
+  overflow: hidden;
+}
+
+.mic-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #16a34a, #eab308, #dc2626);
+  transition: width 70ms linear;
 }
 
 .mic-https-tip {
