@@ -7,7 +7,7 @@ const requiredPackages = ['express', 'ws', 'sql.js', 'exceljs', 'multer', 'qrcod
 const missing = requiredPackages.filter(pkg => !fs.existsSync(path.join(rootDir, 'node_modules', pkg)));
 
 console.log('============================================================');
-console.log('  株洲市二中莲花中学 · 课堂巡查协作平台（Windows 免安装版）');
+console.log('  株洲市二中莲花中学 · 课堂巡查协作平台（Windows 自动同步版）');
 console.log('============================================================\n');
 
 if (missing.length > 0) {
@@ -24,8 +24,27 @@ if (missing.length > 0) {
   console.log('\n[完成] 依赖安装成功！\n');
 }
 
-console.log('[启动中] 正在启动本地服务，就绪后会自动打开浏览器...');
-console.log('[提示] 保持此黑色窗口开启即可，支持网页内一键在线同步更新并自动无感重启。\n');
+async function autoSyncOnStartup() {
+  try {
+    const updater = require('./src/updater');
+    const cfg = updater.readUpdateConfig();
+    if (!cfg.repo) return;
+    console.log('[自动同步] 正在通过国内免 VPN 节点检查是否有最新修改...');
+    const info = await Promise.race([
+      updater.checkForUpdates(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5500))
+    ]);
+    if (info && info.hasUpdate) {
+      console.log(`[自动同步] 发现新版本 v${info.latestVersion}（当前 v${info.currentVersion}），正在自动更新代码...`);
+      const res = await updater.applyUpdates();
+      console.log(`[自动同步] ✓ 已自动更新到 v${res.version}（更新 ${res.updatedFiles.length} 个代码文件，本地巡堂记录与课表完好无损）！\n`);
+    } else if (info && info.configured) {
+      console.log(`[自动同步] 当前已是最新版 v${info.currentVersion}（${info.mirrorName}，${info.elapsedMs}ms）。\n`);
+    }
+  } catch {
+    console.log('[自动同步] 当前离线或网络较慢，已跳过在线检查，直接使用本地版本启动。\n');
+  }
+}
 
 let firstLaunch = true;
 
@@ -51,4 +70,9 @@ function launchServer() {
   });
 }
 
-launchServer();
+(async () => {
+  await autoSyncOnStartup();
+  console.log('[启动中] 正在启动本地服务，就绪后会自动打开浏览器...');
+  console.log('[提示] 保持此黑色窗口开启即可，关闭窗口将停止服务。\n');
+  launchServer();
+})();

@@ -497,8 +497,45 @@
       if (!state.currentUser || !state.settings.teachers.includes(state.currentUser)) {
         openUserModal();
       }
+
+      // Silently check for newer code updates in background (no VPN) so running PCs see a 1-click update bar
+      if (state.updateConfig?.repo) {
+        setTimeout(() => silentCheckUpdateBanner(), 1800);
+      }
     } catch (err) {
       toast(`初始化失败：${err.message}`, 'error');
+    }
+  }
+
+  async function silentCheckUpdateBanner() {
+    try {
+      const info = await api('/api/updater/check');
+      if (!info.hasUpdate) return;
+      if ($('#autoUpdateBanner')) return;
+      const bar = document.createElement('div');
+      bar.id = 'autoUpdateBanner';
+      bar.style.cssText = 'background:#167956;color:#fff;padding:8px 16px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;';
+      bar.innerHTML = `
+        <span>✨ 检测到新版本 <strong>v${escapeHtml(info.latestVersion)}</strong>：${escapeHtml(info.releaseNotes || '功能已更新')}</span>
+        <button type="button" id="btnBannerSyncNow" style="background:#fff;color:#167956;border:none;border-radius:6px;padding:4px 12px;font-weight:700;cursor:pointer;font-size:12.5px">立即 2 秒同步并刷新</button>
+      `;
+      document.body.prepend(bar);
+      $('#btnBannerSyncNow').addEventListener('click', async () => {
+        const b = $('#btnBannerSyncNow');
+        b.disabled = true;
+        b.textContent = '同步中...';
+        try {
+          const res = await api('/api/updater/apply', { method: 'POST' });
+          toast(`已同步到 v${res.version}，正在自动刷新...`, 'success');
+          setTimeout(() => location.reload(), 2200);
+        } catch (e) {
+          toast(e.message, 'error');
+          b.disabled = false;
+          b.textContent = '重试同步';
+        }
+      });
+    } catch {
+      // Offline — ignore silently
     }
   }
 

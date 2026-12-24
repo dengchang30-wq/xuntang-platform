@@ -1,7 +1,7 @@
 {
-  "version": "1.0.2",
-  "notes": "正式同步版：多学期管理、一键升年级、离线中文语音、语音换课本校校准、课表单格微调、学期累计总表Excel、0延迟国内免VPN一键同步",
-  "updatedAt": "2026-12-24T06:54:12.347Z",
+  "version": "1.0.3",
+  "notes": "开启全自动同步：双击启动脚本时自动检查并更新最新版，运行中页面顶部自动弹出更新提示条",
+  "updatedAt": "2026-12-24T07:03:55.560Z",
   "files": [
     {
       "path": "package.json",
@@ -10,8 +10,8 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "97357bbd4db5df9afc8a15c9ef28cf3887adf5cddf16608735e1f8b58a7ff8f7",
-      "size": 85110
+      "sha256": "89153a6b25e4d5fb4a7af8c6acbbae38a9ae39d53ddea24fb071cf75285394ce",
+      "size": 86823
     },
     {
       "path": "public/index.html",
@@ -80,8 +80,8 @@
     },
     {
       "path": "start.js",
-      "sha256": "f6cc453e098d72b8e4ad495162fe69f40058dd1f8e7118bc2907fdd8b5c6674e",
-      "size": 1923
+      "sha256": "c813ee90922799bad55d43e123960634b80eacad800242b94fb449db40df9f6e",
+      "size": 3102
     },
     {
       "path": "使用说明.md",
