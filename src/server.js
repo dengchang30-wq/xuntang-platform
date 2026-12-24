@@ -172,7 +172,8 @@ async function getNetworkInfo() {
   const ips = getLanIps();
   const primaryHttpUrl = ips.length > 0 ? ips[0].url : `http://localhost:${activePort}`;
   const primaryHttpsUrl = (ips.length > 0 && ips[0].httpsUrl) ? ips[0].httpsUrl : null;
-  const qrTarget = primaryHttpsUrl || primaryHttpUrl;
+  // Always use clean HTTP URL for QR code to avoid scary self-signed HTTPS browser danger warnings!
+  const qrTarget = primaryHttpUrl;
   const qrDataUrl = await QRCode.toDataURL(qrTarget, {
     width: 240,
     margin: 2,
@@ -293,7 +294,14 @@ app.post('/api/updater/apply', async (req, res) => {
     broadcast({ type: 'system_updating', version: result.version });
     res.json({ ...result, willRestart: process.env.SUPERVISED === '1' });
     if (process.env.SUPERVISED === '1') {
-      setTimeout(() => process.exit(42), 600);
+      setTimeout(() => {
+        try {
+          for (const ws of wss.clients) { try { ws.terminate(); } catch {} }
+          httpServer.close();
+          if (httpsServer) httpsServer.close();
+        } catch {}
+        setTimeout(() => process.exit(42), 250);
+      }, 450);
     }
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -943,16 +951,23 @@ function startHttpsServer() {
   });
 }
 
-function listenWithFallback(portToTry, maxPort) {
+function listenWithFallback(portToTry, maxPort, retriedBase = false) {
   activePort = portToTry;
   const onError = err => {
-    if (err.code === 'EADDRINUSE' && portToTry < maxPort) {
-      console.log(`[提示] 端口 ${portToTry} 已被占用，自动切换到端口 ${portToTry + 1}...`);
-      listenWithFallback(portToTry + 1, maxPort);
-    } else {
-      console.error('[错误] 服务启动失败：', err.message);
-      process.exit(1);
+    if (err.code === 'EADDRINUSE') {
+      if (portToTry === BASE_PORT && !retriedBase) {
+        console.log(`[提示] 端口 ${portToTry} 正在释放，1 秒后重试...`);
+        setTimeout(() => listenWithFallback(portToTry, maxPort, true), 1000);
+        return;
+      }
+      if (portToTry < maxPort) {
+        console.log(`[提示] 端口 ${portToTry} 已被占用，自动切换到端口 ${portToTry + 1}...`);
+        listenWithFallback(portToTry + 1, maxPort, true);
+        return;
+      }
     }
+    console.error('[错误] 服务启动失败：', err.message);
+    process.exit(1);
   };
   httpServer.once('error', onError);
   httpServer.listen(portToTry, HOST, async () => {
@@ -963,16 +978,13 @@ function listenWithFallback(portToTry, maxPort) {
     console.log('\n======================================================');
     console.log('  株洲市二中莲花中学 · 课堂巡查协作平台 已启动！');
     console.log('======================================================');
-    console.log(`  本机访问（支持麦克风语音）：${localUrl}`);
+    console.log(`  本机访问：${localUrl}`);
     if (ips.length > 0) {
       ips.forEach(item => {
-        console.log(`  局域网访问 (${item.iface})：${item.url}`);
-        if (item.httpsUrl) {
-          console.log(`  手机语音专用 HTTPS (${item.iface})：${item.httpsUrl}`);
-        }
+        console.log(`  手机/局域网访问 (${item.iface})：${item.url}`);
       });
     }
-    console.log('  四位巡堂老师在同一校园网/Wi-Fi下打开上方地址即可同时使用（免VPN）');
+    console.log('  提示：请【最小化】此黑色窗口（不要点右上角 × 关闭），关闭窗口网页会停止运行！');
     console.log('======================================================\n');
 
     // Warm up offline Chinese ASR model in background so first voice tap is instant!

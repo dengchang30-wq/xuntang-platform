@@ -125,8 +125,20 @@ function populateDayWorksheet(ws, dateStr, dayInfo, entries, settings) {
         pm.rating || ''
       ];
 
+      const calcLines = (text, charsPerLine) => {
+        const s = String(text || '').trim();
+        if (!s) return 1;
+        return s.split('\n').reduce((sum, part) => sum + Math.max(1, Math.ceil(part.length / charsPerLine)), 0);
+      };
+      const maxLines = Math.max(
+        1,
+        calcLines(early.content, 10),
+        calcLines(am.content, 13),
+        calcLines(pm.content, 13)
+      );
+
       const row = ws.getRow(curRow);
-      row.height = 20;
+      row.height = Math.max(20, maxLines * 15 + 6);
       rowVals.forEach((v, idx) => {
         const col = idx + 1;
         const cell = ws.getCell(curRow, col);

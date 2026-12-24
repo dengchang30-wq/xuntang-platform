@@ -75,6 +75,13 @@ function formatOtherDetail(entry) {
   return body;
 }
 
+function formatTeacherName(rawTeacher) {
+  if (!rawTeacher) return '任课老师';
+  const clean = String(rawTeacher).replace(/[（(][^）)]*[）)]/g, '').trim();
+  if (!clean) return '任课老师';
+  return clean.endsWith('老师') ? clean : `${clean}老师`;
+}
+
 /**
  * Generates exact Template 1 and Template 2 patrol feedback reports from a day's entries.
  */
@@ -124,7 +131,7 @@ function generateFeedbackReports(dateStr, entries, settings) {
     t1Lines.push(`本次共记载 ${totalSleepClasses} 个班、${totalSleepStudents} 名学生上课睡觉或打瞌睡，具体情况如下：`);
     for (const e of sleepEntries) {
       const pMeta = getPeriodMeta(e.slot, e.period_num);
-      const teacherText = e.teacher ? `${e.teacher}老师` : '任课老师';
+      const teacherText = formatTeacherName(e.teacher);
       t1Lines.push(`${e.class_code} 班${pMeta.label}，${teacherText}课堂上${formatSleepDetail(e)}。`);
     }
     t1Lines.push(tpl.sleepAdvice);
@@ -137,7 +144,7 @@ function generateFeedbackReports(dateStr, entries, settings) {
   } else {
     for (const e of otherEntries) {
       const pMeta = getPeriodMeta(e.slot, e.period_num);
-      const teacherText = e.teacher ? `${e.teacher}老师` : '任课老师';
+      const teacherText = formatTeacherName(e.teacher);
       t1Lines.push(`${e.class_code} 班${pMeta.label}，${teacherText}课堂上${formatOtherDetail(e)}。`);
     }
     t1Lines.push(buildOtherAdvice(otherEntries, tpl.otherDefaultAdvice));
@@ -154,7 +161,7 @@ function generateFeedbackReports(dateStr, entries, settings) {
       const numIcon = CIRCLED_NUMS[idx] || `(${idx + 1})`;
       const meta = getClassMeta(e.class_code, classesList);
       const pMeta = getPeriodMeta(e.slot, e.period_num);
-      const teacherText = e.teacher ? `${e.teacher}老师` : '任课老师';
+      const teacherText = formatTeacherName(e.teacher);
       const punct = idx === sleepEntries.length - 1 ? '。' : '；';
       t2Lines.push(`${numIcon} ${meta.displayName}${pMeta.shortLabel}，${teacherText}课堂上${formatSleepDetail(e)}${punct}`);
     });

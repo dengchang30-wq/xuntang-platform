@@ -102,67 +102,7 @@
         </div>
       </div>
 
-      <!-- Mobile-First Voice Quick-Log Card (Direct-to-Table) -->
-      <div class="card voice-card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">语音速记入表 <span class="badge-dot done" id="asrStatusPill">本地离线识别</span></h2>
-            <p class="card-desc">直接说出<strong>换课、表扬或不良行为</strong>自动写入下方巡堂表（其余未登记班自动标 <strong>A</strong>）。最准用法：点下方输入框按<strong>手机键盘话筒</strong>或电脑 <strong>Win+H</strong> 说话（说完自动解析），也可直接点“本地语音说话”</p>
-          </div>
-          <div class="voice-default-period">
-            <label for="voiceDefaultPeriod">默认节次</label>
-            <select id="voiceDefaultPeriod">
-              <option value="early:0">早自习</option>
-              <option value="am:1">上午第1节</option>
-              <option value="am:2">上午第2节</option>
-              <option value="am:3">上午第3节</option>
-              <option value="am:4">上午第4节</option>
-              <option value="pm:5">下午第5节（下午1）</option>
-              <option value="pm:6">下午第6节（下午2）</option>
-              <option value="pm:7">下午第7节（下午3）</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="voice-input-wrap">
-          <textarea
-            id="voiceInput"
-            rows="2"
-            placeholder="点这里用手机键盘语音 / Win+H 或下方按钮直接说，例如：&#10;“2503班上午第一节，换成罗予成老师，第6组倒数第1位睡觉”  或  “2606班早自习认真听写”"
-          ></textarea>
-          <div class="mic-meter-bar hidden" id="micMeterBar">
-            <span class="mic-meter-dot"></span>
-            <span class="mic-meter-text" id="micMeterText">正在监听麦克风音量...</span>
-            <div class="mic-meter-track"><div class="mic-meter-fill" id="micMeterFill"></div></div>
-          </div>
-          <div class="voice-actions-row">
-            <div class="voice-btn-group">
-              <button type="button" class="btn-outline btn-sm hidden" id="btnReplayLastAudio" title="回听刚才录下的音频，检查麦克风是否清晰">🔊 回听</button>
-              <button type="button" class="btn-mic-primary" id="btnBrowserMic">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-                <span id="micBtnLabel">本地语音说话</span>
-              </button>
-              <button type="button" class="btn-secondary" id="btnClearVoice">清空</button>
-              <button type="button" class="btn-primary" id="btnParseVoice">智能识别入表</button>
-            </div>
-          </div>
-          <div class="mic-https-tip hidden" id="micHttpsTip"></div>
-        </div>
-
-        <!-- Live Voice Parse Preview Area -->
-        <div class="voice-preview hidden" id="voicePreviewArea">
-          <div class="voice-preview-head">
-            <span id="voicePreviewTitle">已识别 0 条巡堂记录（可点击修改后保存）</span>
-          </div>
-          <div class="voice-preview-list" id="voicePreviewList"></div>
-          <div class="voice-preview-foot">
-            <button type="button" class="btn-secondary" id="btnCancelVoicePreview">取消</button>
-            <button type="button" class="btn-primary" id="btnCommitVoice">确认写入今日巡堂表</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Patrol Sheet Toolbar -->
+      <!-- Patrol Sheet Toolbar (Voice entry moved to always-available right-side floating toggle) -->
       <div class="card sheet-card">
         <!-- Today's Selected Patrol Sessions Summary (up to 3/day) -->
         <div class="today-sessions-bar" id="todaySessionsBar"></div>
@@ -597,7 +537,7 @@
       </div>
       <div class="qr-body">
         <img id="qrCodeImg" alt="局域网访问二维码" class="qr-img" />
-        <p class="qr-tip">四位老师连接同一个校园网 / Wi-Fi 扫码打开（<strong>无需 VPN</strong>）。使用 <strong>https://</strong> 链接可直接开启手机网页麦克风语音识别（首次提示证书警告时点“高级 → 继续前往”即可）。</p>
+        <p class="qr-tip">四位老师连接同一个校园网 / Wi-Fi 扫码直接打开（<strong>无需 VPN、无证书风险提示</strong>）。请确保运行本平台的电脑黑色窗口处于开启状态（最小化即可，切勿点 × 关闭）；手机巡堂时点右侧悬浮<strong>【语音录入】</strong>+ 手机键盘话筒即可精准速记！</p>
         <div class="lan-url-list" id="lanUrlList"></div>
       </div>
     </div>
@@ -730,6 +670,72 @@
       </div>
     </div>
   </div>
+
+  <!-- ==================== FLOATING RIGHT-SIDE VOICE TOGGLE & DRAWER ==================== -->
+  <button type="button" class="voice-fab-toggle" id="voiceFabToggle" title="展开/收起语音速记录入（下滑页面随时可用）" aria-label="语音速记开关">
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    <span id="voiceFabLabel">语音录入</span>
+  </button>
+
+  <aside class="voice-floating-drawer hidden" id="voiceFloatingDrawer" aria-label="悬浮语音速记入表">
+    <div class="vfd-header">
+      <div class="vfd-title-wrap">
+        <strong>语音速记入表</strong>
+        <span class="badge-dot done" id="asrStatusPill">本地离线识别</span>
+      </div>
+      <div class="vfd-header-right">
+        <select id="voiceDefaultPeriod" class="vfd-period-select" title="默认节次">
+          <option value="early:0">早自习</option>
+          <option value="am:1">上午第1节</option>
+          <option value="am:2">上午第2节</option>
+          <option value="am:3">上午第3节</option>
+          <option value="am:4">上午第4节</option>
+          <option value="pm:5">下午第5节（下午1）</option>
+          <option value="pm:6">下午第6节（下午2）</option>
+          <option value="pm:7">下午第7节（下午3）</option>
+        </select>
+        <button type="button" class="icon-btn" id="btnCloseVoiceDrawer" title="收起" aria-label="收起">✕</button>
+      </div>
+    </div>
+
+    <div class="vfd-body">
+      <p class="vfd-hint" id="voiceTargetHint">点下方输入框用<strong>手机键盘话筒</strong>或电脑 <strong>Win+H</strong> 说话（说完自动解析），也可直接点“本地语音说话”；支持直接说“一班/1班”</p>
+      <textarea
+        id="voiceInput"
+        rows="3"
+        placeholder="例如：“一班认真听写”&#10;“三班换成罗予成老师”&#10;“五班第6组倒数第1位睡觉”"
+      ></textarea>
+      <div class="mic-meter-bar hidden" id="micMeterBar">
+        <span class="mic-meter-dot"></span>
+        <span class="mic-meter-text" id="micMeterText">正在监听麦克风音量...</span>
+        <div class="mic-meter-track"><div class="mic-meter-fill" id="micMeterFill"></div></div>
+      </div>
+      <div class="voice-actions-row">
+        <div class="voice-btn-group">
+          <button type="button" class="btn-outline btn-sm hidden" id="btnReplayLastAudio" title="回听刚才录下的音频，检查麦克风是否清晰">🔊 回听</button>
+          <button type="button" class="btn-mic-primary" id="btnBrowserMic">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            <span id="micBtnLabel">本地语音说话</span>
+          </button>
+          <button type="button" class="btn-secondary" id="btnClearVoice">清空</button>
+          <button type="button" class="btn-primary" id="btnParseVoice">智能识别入表</button>
+        </div>
+      </div>
+      <div class="mic-https-tip hidden" id="micHttpsTip"></div>
+
+      <!-- Live Voice Parse Preview Area -->
+      <div class="voice-preview hidden" id="voicePreviewArea">
+        <div class="voice-preview-head">
+          <span id="voicePreviewTitle">已识别 0 条巡堂记录（可点击修改后保存）</span>
+        </div>
+        <div class="voice-preview-list" id="voicePreviewList"></div>
+        <div class="voice-preview-foot">
+          <button type="button" class="btn-secondary" id="btnCancelVoicePreview">取消</button>
+          <button type="button" class="btn-primary" id="btnCommitVoice">确认写入今日巡堂表</button>
+        </div>
+      </div>
+    </div>
+  </aside>
 
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>

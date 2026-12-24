@@ -332,16 +332,9 @@
 
   function showMicSecurityTip() {
     const tipEl = $('#micHttpsTip');
-    const httpsUrl = state.network?.primaryHttpsUrl;
-    if (httpsUrl) {
-      tipEl.innerHTML = `
-        <span>当前为普通 HTTP 局域网地址，手机浏览器会拦截麦克风。请切换到 HTTPS 语音专用地址，或直接点输入框用手机输入法语音键。</span>
-        <a class="btn-chip" href="${escapeHtml(httpsUrl)}">切换 HTTPS 语音版</a>
-      `;
-    } else {
-      tipEl.innerHTML = `<span>浏览器未授权麦克风（请在地址栏允许麦克风权限，或直接使用手机键盘自带语音按钮）。</span>`;
-    }
+    tipEl.innerHTML = `<span>为避免浏览器弹出“不安全/风险提示”，手机端局域网已改用无警告直连。请直接点上方输入框，使用<strong>手机键盘自带语音话筒</strong>（微信/讯飞/搜狗/苹果/华为输入法）说话，识别更准且说完自动解析入表；电脑端可用本地离线话筒或 <strong>Win+H</strong>。</span>`;
     tipEl.classList.remove('hidden');
+    $('#voiceInput')?.focus();
   }
 
   // ==================== WEBSOCKET REALTIME ====================
@@ -763,6 +756,7 @@
     } else {
       container.innerHTML = renderDesktopPatrolTables(gradesToShow, entryMap, flashClassCode);
     }
+    updateVoiceTargetHint();
   }
 
   function renderDesktopPatrolTables(grades, entryMap, flashClassCode) {
@@ -1004,11 +998,58 @@
     }).join('')}</div>`;
   }
 
+  // ==================== FLOATING RIGHT-SIDE VOICE DRAWER ====================
+  function openVoiceDrawer({ focusInput = true } = {}) {
+    const drawer = $('#voiceFloatingDrawer');
+    const fab = $('#voiceFabToggle');
+    if (!drawer) return;
+    drawer.classList.remove('hidden');
+    fab?.classList.add('is-open');
+    updateVoiceTargetHint();
+    if (focusInput) {
+      setTimeout(() => $('#voiceInput')?.focus(), 40);
+    }
+  }
+
+  function closeVoiceDrawer() {
+    const drawer = $('#voiceFloatingDrawer');
+    const fab = $('#voiceFabToggle');
+    if (!drawer) return;
+    drawer.classList.add('hidden');
+    fab?.classList.remove('is-open');
+  }
+
+  function toggleVoiceDrawer() {
+    const drawer = $('#voiceFloatingDrawer');
+    if (!drawer) return;
+    if (drawer.classList.contains('hidden')) {
+      openVoiceDrawer({ focusInput: true });
+    } else {
+      closeVoiceDrawer();
+    }
+  }
+
+  function updateVoiceTargetHint() {
+    const hint = $('#voiceTargetHint');
+    const periodSel = $('#voiceDefaultPeriod');
+    if (!hint || !periodSel) return;
+    const [defaultSlot, defaultPeriodNum] = (periodSel.value || 'am:1').split(':');
+    const grade = resolveVoiceDefaultGrade(defaultSlot);
+    const pLabel = periodLabelFromSlot(defaultSlot, Number(defaultPeriodNum));
+    if (grade) {
+      hint.innerHTML = `当前默认：<strong>【${escapeHtml(grade)} · ${escapeHtml(pLabel)}】</strong>，直接说“一班/1班”即可（如“一班认真听写”“三班换成罗予成老师”“四班留空”）；手机请点输入框按键盘话筒。`;
+    } else {
+      hint.innerHTML = `当前默认节次：<strong>${escapeHtml(pLabel)}</strong>。请先选好年级或直接报完整班号（如 2503 班）；手机请点输入框按键盘话筒，说完自动解析。`;
+    }
+  }
+
   // ==================== OFFLINE VOICE RECORDING (PATROL DIRECT-TO-TABLE) ====================
   async function togglePatrolVoiceRecording() {
     if (!ensureUserSelected()) return;
     const btn = $('#btnBrowserMic');
     const label = $('#micBtnLabel');
+    const fab = $('#voiceFabToggle');
+    const fabLabel = $('#voiceFabLabel');
     const meterBar = $('#micMeterBar');
     const meterFill = $('#micMeterFill');
     const meterText = $('#micMeterText');
@@ -1016,8 +1057,10 @@
     // Stop and transcribe
     if (state.patrolRecorder && state.patrolRecorder.recording) {
       btn.classList.remove('recording');
+      fab?.classList.remove('recording');
       meterBar.classList.add('hidden');
       label.textContent = '离线识别中...';
+      if (fabLabel) fabLabel.textContent = '识别中...';
       btn.disabled = true;
       try {
         const { blob } = await state.patrolRecorder.stop();
@@ -1046,6 +1089,7 @@
       } finally {
         btn.disabled = false;
         label.textContent = '本地语音说话';
+        if (fabLabel) fabLabel.textContent = '语音录入';
       }
       return;
     }
@@ -1056,6 +1100,7 @@
       const rec = new WavRecorder();
       await rec.start((sec, level) => {
         label.textContent = `录音中 ${sec}s · 点击结束`;
+        if (fabLabel) fabLabel.textContent = `录音 ${sec}s`;
         meterBar.classList.remove('hidden');
         meterFill.style.width = `${Math.max(4, level)}%`;
         meterText.textContent = level > 8
@@ -1064,8 +1109,11 @@
       });
       state.patrolRecorder = rec;
       btn.classList.add('recording');
+      fab?.classList.add('recording');
     } catch (err) {
       meterBar.classList.add('hidden');
+      fab?.classList.remove('recording');
+      if (fabLabel) fabLabel.textContent = '语音录入';
       if (err.code === 'NO_MEDIA_DEVICES' || !window.isSecureContext) {
         showMicSecurityTip();
       } else {
@@ -1122,6 +1170,7 @@
       area.classList.add('hidden');
       return;
     }
+    openVoiceDrawer({ focusInput: false });
     area.classList.remove('hidden');
     $('#voicePreviewTitle').textContent = `已识别 ${state.voicePreviewItems.length} 条记录（写入后同年级其余未登记班将自动填老师并标 A）`;
 
@@ -1534,10 +1583,7 @@
       const rows = [];
       if (net.lanAddresses.length > 0) {
         net.lanAddresses.forEach(i => {
-          if (i.httpsUrl) {
-            rows.push({ label: '手机语音推荐 (HTTPS)', url: i.httpsUrl });
-          }
-          rows.push({ label: '普通访问 (HTTP)', url: i.url });
+          rows.push({ label: '手机/电脑局域网直连（无安全警告 · 推荐）', url: i.url });
         });
       } else {
         rows.push({ label: '本机访问', url: net.localhostUrl });
@@ -1626,6 +1672,16 @@
       if (btn) {
         await copyTextSafe(btn.dataset.url);
         toast('已复制访问链接', 'success');
+      }
+    });
+
+    // Floating right-side voice toggle & drawer
+    $('#voiceFabToggle')?.addEventListener('click', toggleVoiceDrawer);
+    $('#btnCloseVoiceDrawer')?.addEventListener('click', closeVoiceDrawer);
+    $('#voiceDefaultPeriod')?.addEventListener('change', updateVoiceTargetHint);
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && $('#voiceFloatingDrawer') && !$('#voiceFloatingDrawer').classList.contains('hidden')) {
+        closeVoiceDrawer();
       }
     });
 

@@ -272,15 +272,53 @@ function cleanSwapFiller(text) {
   return s.replace(/\s+/g, ' ').trim();
 }
 
+function extractExplicitRating(text) {
+  let s = String(text || '').trim();
+  if (!s) return { hasExplicit: false, rating: null, cleaned: '' };
+
+  // Standalone single-letter rating like "一班A" / "二班B"
+  const soloA = s.match(/^[Aa](?:等第?)?$/);
+  if (soloA) return { hasExplicit: true, rating: 'A', cleaned: '' };
+  const soloB = s.match(/^[Bb](?:等第?)?$/);
+  if (soloB) return { hasExplicit: true, rating: 'B', cleaned: '' };
+
+  let explicit = null;
+  let hasExplicit = false;
+
+  const blankRe = /(?:等第)?(?:先)?(?:留空|空白)|不打等第|清空等第/;
+  const explicitBRe = /(?:等第(?:为|是|改?为|调?为|给)?|评为?|打个?|给个?|记为?|设为?)\s*[Bb](?:等)?|(?<![A-Za-z])[Bb]\s*等第?/;
+  const explicitARe = /(?:等第(?:为|是|改?为|调?为|给)?|评为?|打个?|给个?|记为?|设为?)\s*[Aa](?:等)?|正常\s*[Aa](?![A-Za-z])|(?<![A-Za-z])[Aa]\s*等第?/;
+
+  if (blankRe.test(s)) {
+    hasExplicit = true;
+    explicit = '';
+    s = s.replace(blankRe, ' ');
+  } else if (explicitBRe.test(s)) {
+    hasExplicit = true;
+    explicit = 'B';
+    s = s.replace(explicitBRe, ' ');
+  } else if (explicitARe.test(s)) {
+    hasExplicit = true;
+    explicit = 'A';
+    s = s.replace(explicitARe, ' ');
+  }
+
+  s = s.replace(/^[，,。；;：:\s]+|[，,。；;：:\s]+$/g, '').replace(/\s+/g, ' ').trim();
+  return { hasExplicit, rating: explicit, cleaned: s };
+}
+
 function classifyAndBuildContent(cleanedText, { hasTeacherSwap = false } = {}) {
-  let s = String(cleanedText || '').trim();
+  const ratingDirective = extractExplicitRating(cleanedText);
+  let s = ratingDirective.cleaned;
   if (hasTeacherSwap) {
     s = cleanSwapFiller(s);
   }
+  const applyRating = defaultRating => (ratingDirective.hasExplicit ? ratingDirective.rating : defaultRating);
+
   if (!s || SWAP_OR_NORMAL_ONLY_RE.test(s)) {
     return {
       category: 'normal',
-      rating: 'A',
+      rating: applyRating('A'),
       sleepCount: 0,
       seatLocation: '',
       issueDetail: '',
@@ -300,7 +338,7 @@ function classifyAndBuildContent(cleanedText, { hasTeacherSwap = false } = {}) {
       : `${sleepCount}名学生睡觉`;
     return {
       category: 'sleep',
-      rating: 'B',
+      rating: applyRating('B'),
       sleepCount,
       seatLocation: seat.formatted,
       issueDetail: `${sleepCount} 名学生睡觉`,
@@ -313,7 +351,7 @@ function classifyAndBuildContent(cleanedText, { hasTeacherSwap = false } = {}) {
     const label = praiseMatches ? [...new Set(praiseMatches)].join('、') : s.replace(/^表扬[：:，,]?/, '').trim();
     return {
       category: 'praise',
-      rating: 'A',
+      rating: applyRating('A'),
       sleepCount: 0,
       seatLocation: '',
       issueDetail: label,
@@ -327,7 +365,7 @@ function classifyAndBuildContent(cleanedText, { hasTeacherSwap = false } = {}) {
     const remark = cleanSwapFiller(s);
     return {
       category: 'normal',
-      rating: 'A',
+      rating: applyRating('A'),
       sleepCount: 0,
       seatLocation: '',
       issueDetail: '',
@@ -358,7 +396,7 @@ function classifyAndBuildContent(cleanedText, { hasTeacherSwap = false } = {}) {
 
   return {
     category: 'other',
-    rating: 'B',
+    rating: applyRating('B'),
     sleepCount: 0,
     seatLocation: seat.formatted,
     issueDetail,

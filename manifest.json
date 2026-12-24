@@ -1,7 +1,7 @@
 {
-  "version": "1.0.13",
-  "notes": "严格区分违纪与正常记录：只有识别出睡觉/玩电子产品/玩球/讲话/吃东西等真实课堂违纪才会自动标 B；换课、调课、代课、考试、操场上课等非违纪情况保持 A 且不进入问题通报",
-  "updatedAt": "2026-12-24T09:15:00.350Z",
+  "version": "1.0.14",
+  "notes": "1. 扫码与局域网直连改为无风险提示 HTTP 地址（彻底消除浏览器红色危险警告）；2. 语音录入改为右侧悬浮开关与抽屉，下滑表格随时语音速记；3. 修复首次下载离线语音包阻塞网页启动及更新重启端口漂移；4. 优化反馈模板自动去掉老师科目括号、Excel 长内容自动加高行距、支持语音直接报等第（A/B/留空）。",
+  "updatedAt": "2026-12-24T13:16:10.616Z",
   "files": [
     {
       "path": "package.json",
@@ -10,18 +10,18 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "25e94fec3195a34d6356efe2c5171988e19ad881d2ef341e9440a6cce54648c7",
-      "size": 112484
+      "sha256": "b25a1f21734a4f5b58da1eff681928c49be18c60ff13a85feee6ee552eec958e",
+      "size": 115074
     },
     {
       "path": "public/index.html",
-      "sha256": "e4c8426a8bf0d743308a0d1a0e95a8cea73690c0d9c29ff6b48dfd28f1f8f0bf",
-      "size": 39090
+      "sha256": "6060f017a02464af7d10ba3a0499ada6dc74cb8dd645260c5dcc57b08fd245da",
+      "size": 39556
     },
     {
       "path": "public/styles.css",
-      "sha256": "e130eae7fbd06a7bd4aee5c44d3f9dd78a5d4c7f403036bd079eea98731f914e",
-      "size": 38671
+      "sha256": "22ad6714f9279d27e11662759bd7bcb9f0dd13353f3e4577c2e493a130bd891f",
+      "size": 41605
     },
     {
       "path": "src/asr.js",
@@ -40,13 +40,13 @@
     },
     {
       "path": "src/excelExporter.js",
-      "sha256": "d54b61e13ae59d0ee3ee47199625a4494132e9a66073419137c467a1da6f3ab5",
-      "size": 11661
+      "sha256": "9086aebd2e771db7f1260c4d26c088bc9c3bfebe8c7f5a6cde98da3ecf65efff",
+      "size": 12094
     },
     {
       "path": "src/feedbackGenerator.js",
-      "sha256": "7ec9bcbaafb1df72a90f93ebf26eeffa818805b4e15056690af7c2457ed69cc8",
-      "size": 7369
+      "sha256": "3226e3a8825f3a40eec73704ef792df3ef83e8f52c91c2edcc9a3d2fdf574ac6",
+      "size": 7571
     },
     {
       "path": "src/httpsHelper.js",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "d0881af5ed4e307861b52a604a32eb3d619ff04f145e38e2f2ff69263cbff98d",
-      "size": 33640
+      "sha256": "1c480495dcdd790410d28dbe9fb821c0258d740394f5855670e14bcb75e60a86",
+      "size": 34116
     },
     {
       "path": "src/teacherMatcher.js",
@@ -75,13 +75,13 @@
     },
     {
       "path": "src/voiceParser.js",
-      "sha256": "8cb25c0b85b07d4e812711ca6ec6ca5c70fd69e6d4df15ea3fff298443d4790d",
-      "size": 23038
+      "sha256": "c206a4f71f2ecfb59cd2d6542c217ac3a9d24dbb389e4012ed2306837a60ebf7",
+      "size": 24670
     },
     {
       "path": "start.js",
-      "sha256": "03cc2192b2783423284ee29898fc4b548208eb97479a73cb35b19594cd4d56ec",
-      "size": 8577
+      "sha256": "f1a002ff9ea240bf49635264b2a486ec198014a6517433f554bd7e1ae2ecae4e",
+      "size": 8702
     },
     {
       "path": "使用说明.md",

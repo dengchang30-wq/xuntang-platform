@@ -179,8 +179,8 @@ function launchServer() {
 
   child.on('exit', code => {
     if (code === 42) {
-      console.log('\n[同步更新] 检测到已完成在线同步更新，正在 0.5 秒后自动重启服务...\n');
-      setTimeout(launchServer, 500);
+      console.log('\n[同步更新] 检测到已完成在线同步更新，正在重启服务（保持端口不变）...\n');
+      setTimeout(launchServer, 1200);
     } else {
       process.exit(code || 0);
     }
@@ -198,8 +198,9 @@ function launchServer() {
     });
     process.exit(res.status || 0);
   }
-  await ensureWindowsVoicePack();
-  console.log('[启动中] 正在启动本地服务，就绪后会自动打开浏览器...');
+  console.log('[启动中] 正在立即启动本地服务，就绪后会自动打开浏览器...');
   console.log('[提示] 保持此黑色窗口开启即可，关闭窗口将停止服务。\n');
   launchServer();
+  // Download/upgrade offline voice model quietly in the background without blocking website startup
+  ensureWindowsVoicePack().catch(() => {});
 })();
