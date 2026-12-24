@@ -24,89 +24,117 @@ if (missing.length > 0) {
   console.log('\n[完成] 依赖安装成功！\n');
 }
 
-async function ensureWindowsVoicePack() {
-  const modelPath = path.join(rootDir, 'models', 'sherpa-onnx-paraformer-zh-small-2024-03-09', 'model.int8.onnx');
-  const winBinPath = path.join(rootDir, 'node_modules', 'sherpa-onnx-win-x64', 'sherpa-onnx.node');
-  const needModel = !fs.existsSync(modelPath);
-  const needWinBin = process.platform === 'win32' && !fs.existsSync(winBinPath);
-  if (!needModel && !needWinBin) return;
-
-  let repo = 'dengchang30-wq/xuntang-platform';
+async function downloadFileWithProgress(url, destPath, label) {
+  const tmp = `${destPath}.tmp`;
+  fs.mkdirSync(path.dirname(destPath), { recursive: true });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 180000);
   try {
-    const cfg = JSON.parse(fs.readFileSync(path.join(rootDir, 'update-config.json'), 'utf8'));
-    if (cfg.repo) repo = cfg.repo;
-  } catch {}
-
-  const rawUrl = `https://github.com/${repo}/releases/download/voice-v1/voice-pack-win64.zip`;
-  const urls = [
-    { name: '国内加速镜像 (ghfast)', url: `https://ghfast.top/${rawUrl}` },
-    { name: '国内加速镜像 (gh-proxy)', url: `https://gh-proxy.com/${rawUrl}` },
-    { name: 'GitHub 直连', url: rawUrl }
-  ];
-
-  console.log('[首次配置] 正在通过国内免 VPN 镜像自动下载本地离线中文语音包（约 80MB，只需下载这一次）...');
-  const tmpZip = path.join(rootDir, 'data', 'voice-pack-win64.zip.tmp');
-  fs.mkdirSync(path.dirname(tmpZip), { recursive: true });
-
-  let downloaded = false;
-  for (const item of urls) {
-    try {
-      console.log(`  尝试节点：${item.name}...`);
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 120000);
-      const res = await fetch(item.url, { signal: ctrl.signal });
-      clearTimeout(timer);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-      const total = Number(res.headers.get('content-length') || 0);
-      const reader = res.body.getReader();
-      const ws = fs.createWriteStream(tmpZip);
-      let received = 0;
-      let lastPct = -1;
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        ws.write(Buffer.from(value));
-        received += value.length;
-        if (total > 0) {
-          const pct = Math.floor((received / total) * 100);
-          if (pct >= lastPct + 10) {
-            lastPct = pct;
-            process.stdout.write(`  下载进度：${pct}% (${(received / 1024 / 1024).toFixed(1)} MB)\r`);
-          }
+    const res = await fetch(url, { signal: ctrl.signal, redirect: 'follow' });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const total = Number(res.headers.get('content-length') || 0);
+    const reader = res.body.getReader();
+    const ws = fs.createWriteStream(tmp);
+    let received = 0;
+    let lastPct = -1;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      ws.write(Buffer.from(value));
+      received += value.length;
+      if (total > 1024 * 1024) {
+        const pct = Math.floor((received / total) * 100);
+        if (pct >= lastPct + 10) {
+          lastPct = pct;
+          process.stdout.write(`  ${label} 进度：${pct}% (${(received / 1024 / 1024).toFixed(1)} MB)\r`);
         }
       }
-      await new Promise((resolve, reject) => {
-        ws.on('finish', resolve);
-        ws.on('error', reject);
-        ws.end();
-      });
-      console.log('\n  下载完成，正在解压语音模型到本地...');
+    }
+    await new Promise((resolve, reject) => {
+      ws.on('finish', resolve);
+      ws.on('error', reject);
+      ws.end();
+    });
+    if (total > 1024 * 1024) process.stdout.write('\n');
+    fs.renameSync(tmp, destPath);
+  } catch (err) {
+    clearTimeout(timer);
+    if (fs.existsSync(tmp)) { try { fs.unlinkSync(tmp); } catch {} }
+    throw err;
+  }
+}
 
-      // Extract using Windows PowerShell Expand-Archive or unzipper
-      if (process.platform === 'win32') {
-        const ps = spawnSync('powershell', [
-          '-NoProfile', '-Command',
-          `Expand-Archive -Path '${tmpZip.replace(/'/g, "''")}' -DestinationPath '${rootDir.replace(/'/g, "''")}' -Force`
-        ], { stdio: 'inherit' });
-        if (ps.status !== 0) throw new Error('PowerShell 解压失败');
-      } else {
-        const unzipper = require('unzipper');
-        await fs.createReadStream(tmpZip).pipe(unzipper.Extract({ path: rootDir })).promise();
-      }
-      if (fs.existsSync(tmpZip)) fs.unlinkSync(tmpZip);
-      console.log('[完成] 离线中文语音引擎安装成功，以后永久免费离线可用！\n');
-      downloaded = true;
-      break;
-    } catch (err) {
-      console.log(`  ${item.name} 失败：${err.message}`);
-      if (fs.existsSync(tmpZip)) { try { fs.unlinkSync(tmpZip); } catch {} }
+async function ensureWindowsVoicePack() {
+  const modelDir = path.join(rootDir, 'models', 'sherpa-onnx-paraformer-zh-small-2024-03-09');
+  const modelFile = path.join(modelDir, 'model.int8.onnx');
+  const tokensFile = path.join(modelDir, 'tokens.txt');
+  const winBinPath = path.join(rootDir, 'node_modules', 'sherpa-onnx-win-x64', 'sherpa-onnx.node');
+
+  // 1. Ensure Windows x64 sherpa-onnx binary via Alibaba npmmirror (China CDN, no VPN!)
+  if (process.platform === 'win32' && !fs.existsSync(winBinPath)) {
+    console.log('[首次配置 1/2] 正在通过国内阿里镜像安装 Windows 离线语音组件（免 VPN，约 9MB）...');
+    const res = spawnSync('npm install --no-save --no-package-lock sherpa-onnx-win-x64@2.0.4 --registry=https://registry.npmmirror.com', {
+      cwd: rootDir,
+      stdio: 'inherit',
+      shell: true
+    });
+    if (res.status !== 0) {
+      console.log('[提示] 语音组件暂未安装成功（不影响表格/查老师/导出正常使用），下次启动会自动重试。\n');
+    } else {
+      console.log('[完成] Windows 离线语音组件已就绪！\n');
     }
   }
 
-  if (!downloaded) {
-    console.log('[提示] 离线语音包暂未下载成功（不影响巡堂表格、查老师、反馈与导出正常使用），下次启动会自动重试。\n');
+  // 2. Ensure 79MB Paraformer-zh Chinese model via China domestic mirrors (hf-mirror -> ghfast -> huggingface)
+  if (!fs.existsSync(modelFile) || !fs.existsSync(tokensFile)) {
+    console.log('[首次配置 2/2] 正在通过国内免 VPN 镜像下载免费离线中文语音模型（约 79MB，只需下载这一次）...');
+    const directMirrors = [
+      { name: '国内镜像 (hf-mirror)', base: 'https://hf-mirror.com/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' },
+      { name: 'HuggingFace 直连', base: 'https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' }
+    ];
+
+    let ok = false;
+    for (const m of directMirrors) {
+      try {
+        console.log(`  尝试节点：${m.name}...`);
+        if (!fs.existsSync(tokensFile)) {
+          await downloadFileWithProgress(`${m.base}/tokens.txt`, tokensFile, '词表 tokens.txt');
+        }
+        if (!fs.existsSync(modelFile)) {
+          await downloadFileWithProgress(`${m.base}/model.int8.onnx`, modelFile, '中文语音模型');
+        }
+        ok = true;
+        console.log('[完成] 离线中文语音模型已就绪，以后永久免费离线可用！\n');
+        break;
+      } catch (err) {
+        console.log(`  ${m.name} 失败：${err.message}`);
+      }
+    }
+
+    // Fallback: GitHub release archive via domestic proxy + built-in Windows tar
+    if (!ok) {
+      const tarUrl = 'https://ghfast.top/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2';
+      const tmpTar = path.join(rootDir, 'data', 'paraformer.tar.bz2');
+      try {
+        console.log('  尝试备用国内代理节点 (ghfast)...');
+        await downloadFileWithProgress(tarUrl, tmpTar, '中文语音压缩包');
+        fs.mkdirSync(path.join(rootDir, 'models'), { recursive: true });
+        const tr = spawnSync('tar', ['-xjf', tmpTar, '-C', path.join(rootDir, 'models')], { stdio: 'inherit' });
+        if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
+        if (tr.status === 0 && fs.existsSync(modelFile)) {
+          ok = true;
+          console.log('[完成] 离线中文语音模型解压完成，以后永久免费离线可用！\n');
+        }
+      } catch (err) {
+        console.log(`  备用节点失败：${err.message}`);
+        if (fs.existsSync(tmpTar)) { try { fs.unlinkSync(tmpTar); } catch {} }
+      }
+    }
+
+    if (!ok) {
+      console.log('[提示] 离线语音模型暂未下载完成（巡堂表格、查老师、自动反馈与 Excel 导出均已可正常使用），下次启动会自动续下。\n');
+    }
   }
 }
 

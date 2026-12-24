@@ -1,7 +1,7 @@
 {
-  "version": "1.0.4",
-  "notes": "支持 7.5MB 极速基础包并在首次启动时通过国内免VPN镜像自动安装离线中文语音模型",
-  "updatedAt": "2026-12-24T07:13:03.770Z",
+  "version": "1.0.5",
+  "notes": "优化8.5MB极速安装包：首次启动自动通过阿里npmmirror与hf-mirror国内镜像安装离线中文语音引擎",
+  "updatedAt": "2026-12-24T07:14:26.566Z",
   "files": [
     {
       "path": "package.json",
@@ -80,8 +80,8 @@
     },
     {
       "path": "start.js",
-      "sha256": "6294c03f58834bf55efe87128f4733fd6992a599d9693f8a468bcf08b6e1b614",
-      "size": 6779
+      "sha256": "2e32b0bc485fcb0528f3ddd08b15de8b047bf5b9ae4a31cddbcaf6a8cdf0b345",
+      "size": 8301
     },
     {
       "path": "使用说明.md",
