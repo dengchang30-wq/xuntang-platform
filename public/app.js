@@ -254,7 +254,12 @@
     }
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `请求失败 (${res.status})`);
+    if (!res.ok) {
+      const err = new Error(data.error || `请求失败 (${res.status})`);
+      err.data = data;
+      err.status = res.status;
+      throw err;
+    }
     return data;
   }
 
@@ -1070,6 +1075,23 @@
   }
 
   // ==================== VOICE PARSER FLOW ====================
+  function resolveVoiceDefaultGrade(defaultSlot) {
+    const gs = state.dayInfo?.grade_slots || {};
+    if (state.activeGrade !== 'all' && gs[state.activeGrade]?.[defaultSlot]) {
+      return state.activeGrade;
+    }
+    const matchingSlotGrades = ['七年级', '八年级', '九年级'].filter(g => Boolean(gs[g]?.[defaultSlot]));
+    if (matchingSlotGrades.length === 1) {
+      return matchingSlotGrades[0];
+    }
+    if (state.activeGrade !== 'all') {
+      return state.activeGrade;
+    }
+    const anyActive = ['七年级', '八年级', '九年级'].filter(g => gs[g]?.early || gs[g]?.am || gs[g]?.pm);
+    if (anyActive.length === 1) return anyActive[0];
+    return '';
+  }
+
   async function runVoiceParse() {
     const text = $('#voiceInput').value.trim();
     if (!text) {
@@ -1077,13 +1099,14 @@
       return;
     }
     const [defaultSlot, defaultPeriodNum] = $('#voiceDefaultPeriod').value.split(':');
+    const defaultGrade = resolveVoiceDefaultGrade(defaultSlot);
     try {
       const data = await api(`/api/patrol/${state.currentDate}/voice-parse`, {
         method: 'POST',
-        body: { text, defaultSlot, defaultPeriodNum: Number(defaultPeriodNum) }
+        body: { text, defaultSlot, defaultPeriodNum: Number(defaultPeriodNum), defaultGrade }
       });
       if (!data.items || data.items.length === 0) {
-        toast('未识别到班号（如 2503班 或 八年级3班），请补充班级后再点智能识别', 'error');
+        toast('未识别到班号（支持直接说“一班/1班”或“2503班”），请先选好年级与节次再试', 'error');
         return;
       }
       state.voicePreviewItems = data.items;
@@ -1115,14 +1138,18 @@
           ${item.seatLocation ? `<span>位置：${escapeHtml(item.seatLocation)}</span>` : ''}
         </div>
         ${item.teacherMatchNote ? `<div style="font-size:12px;color:var(--praise);font-weight:600">✓ ${escapeHtml(item.teacherMatchNote)}</div>` : ''}
-        ${item.teacherWarning ? `<div style="font-size:12px;color:var(--sleep);font-weight:600">⚠ ${escapeHtml(item.teacherWarning)}</div>` : ''}
+        ${item.teacherWarning ? `
+          <div style="font-size:12px;color:var(--sleep);font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <span>⚠ ${escapeHtml(item.teacherWarning)}</span>
+            ${item.unmatchedTeacherRaw ? `<button type="button" class="chip vp-add-new-teacher" data-idx="${idx}" data-teacher="${escapeHtml(item.unmatchedTeacherRaw)}" style="border-color:var(--primary);color:var(--primary);font-weight:600">+ “${escapeHtml(item.unmatchedTeacherRaw)}”是新进/返岗老师，加入名单</button>` : ''}
+          </div>` : ''}
         ${item.teacherCandidates && item.teacherCandidates.length > 1 ? `
           <div class="quick-chips" style="margin:2px 0">
             <span style="font-size:11.5px;color:var(--ink-muted)">本校同音候选：</span>
             ${item.teacherCandidates.map(c => `<button type="button" class="chip vp-pick-teacher" data-idx="${idx}" data-teacher="${escapeHtml(c)}">${escapeHtml(c)}</button>`).join('')}
           </div>` : ''}
         <div class="vp-item-edit">
-          <input type="text" class="vp-teacher" list="schoolTeacherRosterList" value="${escapeHtml(item.teacher)}" placeholder="仅限本校教师" />
+          <input type="text" class="vp-teacher" list="schoolTeacherRosterList" value="${escapeHtml(item.teacher)}" placeholder="仅限本校教师（新进老师可一键加入）" />
           <input type="text" class="vp-content" value="${escapeHtml(item.content)}" placeholder="课堂情况记载（纯换课可留空）" />
           <select class="vp-rating">
             <option value="A" ${item.rating === 'A' ? 'selected' : ''}>A</option>
@@ -1134,8 +1161,9 @@
     `).join('');
   }
 
-  async function commitVoiceItems() {
+  async function commitVoiceItems(allowAddNewTeacher = false) {
     if (!ensureUserSelected()) return;
+    const allowAdd = allowAddNewTeacher === true;
     $$('#voicePreviewList .vp-item').forEach(card => {
       const idx = Number(card.dataset.idx);
       if (state.voicePreviewItems[idx]) {
@@ -1151,7 +1179,8 @@
         body: {
           items: state.voicePreviewItems,
           recorder: state.currentUser,
-          shareToChat: false
+          shareToChat: false,
+          allowAddNewTeacher: allowAdd
         }
       });
       state.voicePreviewItems = [];
@@ -1160,6 +1189,12 @@
       applyDayPayload(res);
       toast(`已写入 ${res.saved.length} 条记录，同年级其余正常班已自动补齐教师与 A 等第！`, 'success');
     } catch (err) {
+      if (!allowAdd && err.data?.code === 'TEACHER_NOT_IN_ROSTER') {
+        const raw = err.data.rawTeacher || '';
+        const ok = confirm(`“${raw}”暂不在本学期课表名单中。\n\n如果是新进/休完产假返岗的本校老师，点【确定】一键加入本校名单并保存；\n如果只是识别错了名字，请点【取消】修改。`);
+        if (ok) return commitVoiceItems(true);
+        return;
+      }
       toast(err.message, 'error');
     }
   }
@@ -1418,29 +1453,48 @@
       content = `${content}（${seatLocation}）`;
     }
 
-    try {
-      const res = await api(`/api/patrol/${state.currentDate}/entry`, {
-        method: 'POST',
-        body: {
-          classCode,
-          slot,
-          periodNum,
-          teacher: $('#efTeacher').value.trim(),
-          content,
-          rating: $('#efRating').value,
-          category,
-          sleepCount,
-          seatLocation,
-          issueDetail,
-          recorder: state.currentUser
+    const submitEntry = async (allowAddNewTeacher = false) => {
+      try {
+        const res = await api(`/api/patrol/${state.currentDate}/entry`, {
+          method: 'POST',
+          body: {
+            classCode,
+            slot,
+            periodNum,
+            teacher: $('#efTeacher').value.trim(),
+            content,
+            rating: $('#efRating').value,
+            category,
+            sleepCount,
+            seatLocation,
+            issueDetail,
+            recorder: state.currentUser,
+            allowAddNewTeacher
+          }
+        });
+        if (res.schoolTeachers) {
+          state.schoolTeachers = res.schoolTeachers;
+          renderSchoolTeacherDatalist();
         }
-      });
-      $('#entryModal').classList.add('hidden');
-      applyDayPayload(res, classCode);
-      toast(`已保存 ${classCode} 班登记（同年级正常班已自动保持 A 等第）`, 'success');
-    } catch (err) {
-      toast(err.message, 'error');
-    }
+        $('#entryModal').classList.add('hidden');
+        applyDayPayload(res, classCode);
+        toast(
+          res.addedToRoster
+            ? `已将“${res.entry.teacher}”加入本校教师名单并保存 ${classCode} 班登记！`
+            : `已保存 ${classCode} 班登记`,
+          'success'
+        );
+      } catch (err) {
+        if (!allowAddNewTeacher && err.data?.code === 'TEACHER_NOT_IN_ROSTER') {
+          const raw = err.data.rawTeacher || $('#efTeacher').value.trim();
+          const ok = confirm(`“${raw}”暂不在本学期课表名单中。\n\n如果是新进/休完产假返岗的本校老师，点【确定】即可一键加入本校教师名单并立即保存；\n如果只是打错字，请点【取消】重新选择。`);
+          if (ok) return submitEntry(true);
+          return;
+        }
+        toast(err.message, 'error');
+      }
+    };
+    await submitEntry(false);
   }
 
   // ==================== USER PICKER & QR & SETTINGS ====================
@@ -1586,7 +1640,7 @@
       state.voicePreviewItems = [];
       renderVoicePreview();
     });
-    $('#btnCommitVoice').addEventListener('click', commitVoiceItems);
+    $('#btnCommitVoice').addEventListener('click', () => commitVoiceItems(false));
     $('#btnBrowserMic').addEventListener('click', togglePatrolVoiceRecording);
     $('#btnReplayLastAudio')?.addEventListener('click', () => {
       if (!state.lastAudioUrl) return;
@@ -1602,8 +1656,8 @@
     $('#voiceInput').addEventListener('input', () => {
       if (state.voiceAutoParseTimer) clearTimeout(state.voiceAutoParseTimer);
       const val = $('#voiceInput').value.trim();
-      if (!val || val.length < 5) return;
-      if (/(2\d{3}|[二两][二三四五六七八九][零〇一幺二三四五六七八九]{2}|[七八九]年级|初[一二三])/.test(val)) {
+      if (!val || val.length < 3) return;
+      if (/(2\d{3}|[二两][二三四五六七八九][零〇一幺二三四五六七八九]{2}|[七八九]年级|初[一二三]|[0-9一二三四五六七八九十两]{1,3}班)/.test(val)) {
         state.voiceAutoParseTimer = setTimeout(() => {
           if ($('#voiceInput').value.trim() === val) {
             runVoiceParse();
@@ -1611,7 +1665,35 @@
         }, 1200);
       }
     });
-    $('#voicePreviewList').addEventListener('click', e => {
+    $('#voicePreviewList').addEventListener('click', async e => {
+      const addBtn = e.target.closest('.vp-add-new-teacher');
+      if (addBtn) {
+        const idx = Number(addBtn.dataset.idx);
+        const name = addBtn.dataset.teacher;
+        addBtn.disabled = true;
+        try {
+          const res = await api('/api/teachers/roster', { method: 'POST', body: { name } });
+          if (res.settings) state.settings = res.settings;
+          if (res.schoolTeachers) {
+            state.schoolTeachers = res.schoolTeachers;
+            renderSchoolTeacherDatalist();
+            renderSettingsForm();
+          }
+          if (state.voicePreviewItems[idx]) {
+            state.voicePreviewItems[idx].teacher = res.teacher;
+            state.voicePreviewItems[idx].teacherWarning = '';
+            state.voicePreviewItems[idx].unmatchedTeacherRaw = '';
+            state.voicePreviewItems[idx].teacherMatchNote = `已将新进/返岗教师“${res.teacher}”加入本校名单`;
+          }
+          renderVoicePreview();
+          toast(`已将“${res.teacher}”加入本学期本校教师名单！`, 'success');
+        } catch (err) {
+          toast(err.message, 'error');
+          addBtn.disabled = false;
+        }
+        return;
+      }
+
       const btn = e.target.closest('.vp-pick-teacher');
       if (!btn) return;
       const idx = Number(btn.dataset.idx);
@@ -1753,17 +1835,36 @@
       const periodNum = Number($('#subPeriodNum').value || 0);
       const teacher = $('#subTeacherInput').value.trim();
       if (!teacher) return;
-      try {
-        const payload = await api(`/api/patrol/${state.currentDate}/teacher`, {
-          method: 'PATCH',
-          body: { classCode, slot, periodNum, teacher, recorder: state.currentUser }
-        });
-        $('#subTeacherModal').classList.add('hidden');
-        applyDayPayload(payload, classCode);
-        toast(`已将 ${classCode} 班任课教师更新为：${teacher}`, 'success');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
+
+      const submitSub = async (allowAddNewTeacher = false) => {
+        try {
+          const payload = await api(`/api/patrol/${state.currentDate}/teacher`, {
+            method: 'PATCH',
+            body: { classCode, slot, periodNum, teacher, recorder: state.currentUser, allowAddNewTeacher }
+          });
+          if (payload.schoolTeachers) {
+            state.schoolTeachers = payload.schoolTeachers;
+            renderSchoolTeacherDatalist();
+          }
+          $('#subTeacherModal').classList.add('hidden');
+          applyDayPayload(payload, classCode);
+          toast(
+            payload.addedToRoster
+              ? `已将新进/返岗教师“${payload.resolvedTeacher}”加入本校名单，并更新 ${classCode} 班任课教师！`
+              : `已将 ${classCode} 班任课教师更新为：${payload.resolvedTeacher || teacher}`,
+            'success'
+          );
+        } catch (err) {
+          if (!allowAddNewTeacher && err.data?.code === 'TEACHER_NOT_IN_ROSTER') {
+            const raw = err.data.rawTeacher || teacher;
+            const ok = confirm(`“${raw}”暂不在本学期课表名单中。\n\n如果是新进/休完产假返岗的本校老师，点【确定】即可一键加入本校教师名单并立即保存；\n如果只是打错字，请点【取消】重新选择。`);
+            if (ok) return submitSub(true);
+            return;
+          }
+          toast(err.message, 'error');
+        }
+      };
+      await submitSub(false);
     });
 
     // Entry modal controls

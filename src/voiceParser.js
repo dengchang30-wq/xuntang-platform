@@ -76,11 +76,11 @@ function normalizeSpokenNumbers(text) {
   return correctPatrolTranscript(text);
 }
 
-function extractClassCode(segment, classesList = []) {
+function extractClassCode(segment, classesList = [], defaultGrade = '') {
   const s = normalizeSpokenNumbers(segment);
   const codeMatch = s.match(/(2\d{3})\s*班?/);
   if (codeMatch) {
-    return { classCode: codeMatch[1], matchedText: codeMatch[0] };
+    return { classCode: codeMatch[1], matchedText: codeMatch[0], explicitGrade: false };
   }
 
   const gradeMatch = s.match(/(七年级|八年级|九年级|初一|初二|初三|7年级|8年级|9年级)\s*[（(]?\s*([0-9一二三四五六七八九十两]{1,3})\s*[）)]?\s*班?/);
@@ -91,15 +91,40 @@ function extractClassCode(segment, classesList = []) {
     const num = cnToInt(gradeMatch[2]);
     if (num && num >= 1 && num <= 30) {
       const found = (classesList || []).find(c => c.grade === gradeName && c.classNum === num);
-      if (found) return { classCode: found.classCode, matchedText: gradeMatch[0] };
+      if (found) return { classCode: found.classCode, matchedText: gradeMatch[0], explicitGrade: true, grade: gradeName };
       const sameGrade = (classesList || []).find(c => c.grade === gradeName);
       const prefix = sameGrade ? sameGrade.classCode.slice(0, 2) : (gradeName === '七年级' ? '26' : gradeName === '八年级' ? '25' : '24');
       return {
         classCode: `${prefix}${String(num).padStart(2, '0')}`,
-        matchedText: gradeMatch[0]
+        matchedText: gradeMatch[0],
+        explicitGrade: true,
+        grade: gradeName
       };
     }
   }
+
+  // Short class reference when grade is already chosen (e.g. "一班", "1班", "03班", "十三班", "（6）班")
+  if (defaultGrade) {
+    const shortMatch = s.match(/(?<![0-9一二三四五六七八九十两年级初个全本各换值上下加排])\s*[（(]?\s*([0-9]{1,2}|[一二三四五六七八九十两]{1,3})\s*[）)]?\s*班/);
+    if (shortMatch) {
+      const num = cnToInt(shortMatch[1]);
+      if (num && num >= 1 && num <= 30) {
+        const found = (classesList || []).find(c => c.grade === defaultGrade && c.classNum === num);
+        if (found) {
+          return { classCode: found.classCode, matchedText: shortMatch[0].trim(), explicitGrade: false, grade: defaultGrade };
+        }
+        const sameGrade = (classesList || []).find(c => c.grade === defaultGrade);
+        const prefix = sameGrade ? sameGrade.classCode.slice(0, 2) : (defaultGrade === '七年级' ? '26' : defaultGrade === '八年级' ? '25' : '24');
+        return {
+          classCode: `${prefix}${String(num).padStart(2, '0')}`,
+          matchedText: shortMatch[0].trim(),
+          explicitGrade: false,
+          grade: defaultGrade
+        };
+      }
+    }
+  }
+
   return null;
 }
 
@@ -121,7 +146,7 @@ function extractSlotAndPeriod(segment, defaults = {}) {
     return { slot: 'pm', periodNum: n, matchedText: pmMatch[0] };
   }
 
-  const genMatch = s.match(/第\s*([1-7一二三四五六七])\s*节?课?/);
+  const genMatch = s.match(/第\s*([1-7一二三四五六七])\s*节课?/);
   if (genMatch) {
     const n = cnToInt(genMatch[1]);
     if (n >= 1 && n <= 4) return { slot: 'am', periodNum: n, matchedText: genMatch[0] };
@@ -324,20 +349,24 @@ function classifyAndBuildContent(cleanedText) {
   };
 }
 
-function splitVoiceSegments(rawText) {
+function splitVoiceSegments(rawText, defaultGrade = '') {
   const normalized = normalizeSpokenNumbers(String(rawText || '').trim());
   if (!normalized) return [];
 
   const lines = normalized.split(/[\n；;]+/).map(x => x.trim()).filter(Boolean);
   const segments = [];
-  const classStartRegex = /(?=(?:2\d{3}\s*班?|(?:七年级|八年级|九年级|初一|初二|初三)[（(]?[0-9一二三四五六七八九十两]{1,3}[）)]?班))/g;
+  const hasExplicitGrade = /(七年级|八年级|九年级|初一|初二|初三|7年级|8年级|9年级)/.test(normalized);
+  const enableShortSplit = Boolean(defaultGrade || hasExplicitGrade);
+  const classStartRegex = enableShortSplit
+    ? /(?=(?:2\d{3}\s*班?|(?:七年级|八年级|九年级|初一|初二|初三|7年级|8年级|9年级)\s*[（(]?\s*[0-9一二三四五六七八九十两]{1,3}\s*[）)]?\s*班|(?<![0-9一二三四五六七八九十两年级初个全本各换值上下加排（(])[（(]?(?:[0-9]{1,2}|[一二三四五六七八九十两]{1,3})[）)]?班))/g
+    : /(?=(?:2\d{3}\s*班?|(?:七年级|八年级|九年级|初一|初二|初三|7年级|8年级|9年级)\s*[（(]?\s*[0-9一二三四五六七八九十两]{1,3}\s*[）)]?\s*班))/g;
 
   for (const line of lines) {
     const parts = line.split(classStartRegex).map(p => p.replace(/^[，,。\s]+|[，,。\s]+$/g, '').trim()).filter(Boolean);
     if (parts.length > 1) {
       let prefix = '';
       for (const p of parts) {
-        if (!extractClassCode(p)) {
+        if (!extractClassCode(p, [], defaultGrade || (hasExplicitGrade ? '七年级' : ''))) {
           prefix = p;
         } else {
           segments.push(prefix ? `${prefix} ${p}` : p);
@@ -352,10 +381,11 @@ function splitVoiceSegments(rawText) {
 
 /**
  * Parse natural spoken Chinese into 1..N structured patrol entries.
- * Supports voice teacher swap strictly constrained to the official school teacher roster.
+ * Supports short class names ("一班", "1班", "十三班") via active grade context,
+ * and voice teacher swap matched against the official school teacher roster.
  */
-function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 1, settings, lookupLessonFn, schoolRoster = [] }) {
-  const segments = splitVoiceSegments(rawText);
+function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 1, defaultGrade = '', settings, lookupLessonFn, schoolRoster = [] }) {
+  const segments = splitVoiceSegments(rawText, defaultGrade);
   if (!segments.length) return [];
 
   const { weekday } = parseDateParts(date);
@@ -365,12 +395,26 @@ function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 
 
   let rollingSlot = defaultSlot;
   let rollingPeriodNum = defaultPeriodNum;
+  let rollingGrade = defaultGrade || '';
 
   const results = [];
 
   for (const seg of segments) {
-    const classFound = extractClassCode(seg, settings.classes);
+    // Detect explicit grade prefix like "七年级早自习" before a short class name
+    const gradeMention = seg.match(/(七年级|八年级|九年级|初一|初二|初三|7年级|8年级|9年级)/);
+    if (gradeMention) {
+      const gRaw = gradeMention[1];
+      rollingGrade = (gRaw === '七年级' || gRaw === '初一' || gRaw === '7年级') ? '七年级'
+        : (gRaw === '八年级' || gRaw === '初二' || gRaw === '8年级') ? '八年级' : '九年级';
+    }
+
+    const classFound = extractClassCode(seg, settings.classes, rollingGrade);
     if (!classFound) continue;
+
+    const classMetaForRolling = getClassMeta(classFound.classCode, settings.classes);
+    if (classMetaForRolling && classMetaForRolling.grade) {
+      rollingGrade = classMetaForRolling.grade;
+    }
 
     const slotFound = extractSlotAndPeriod(seg, { slot: rollingSlot, periodNum: rollingPeriodNum });
     if (slotFound.matchedText) {
@@ -396,6 +440,7 @@ function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 
     let isSubstitute = false;
     let teacherMatchNote = '';
     let teacherWarning = '';
+    let unmatchedTeacherRaw = '';
     let teacherCandidates = [];
 
     if (swap.found) {
@@ -411,13 +456,13 @@ function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 
           teacherMatchNote = `语音换课：${timetableTeacher} → ${mr.teacher}`;
         }
       } else {
-        // Strictly block non-school teacher names!
-        teacherWarning = `“${swap.rawName}”不在本校教师名单中，已拦截以防出错，请重说或从本校名单选择`;
+        unmatchedTeacherRaw = swap.rawName;
+        teacherWarning = `“${swap.rawName}”暂不在本校课表名单中：如为新进/休完产假返岗老师可点下方一键加入，否则请重说或下拉选择`;
       }
     }
 
     remainder = remainder
-      .replace(/七年级|八年级|九年级/g, ' ')
+      .replace(/七年级|八年级|九年级|初一|初二|初三|7年级|8年级|9年级/g, ' ')
       .replace(/^[：:，,。\s]+|[，,。\s]+$/g, '')
       .replace(/\s+/g, ' ')
       .trim();
@@ -438,6 +483,7 @@ function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 
       isSubstitute,
       teacherMatchNote,
       teacherWarning,
+      unmatchedTeacherRaw,
       teacherCandidates,
       subject: lesson ? lesson.subject : '',
       room: lesson ? lesson.room : '',

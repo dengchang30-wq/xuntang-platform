@@ -956,6 +956,23 @@ function addChatMessage({ date, sender, content, refEntry = null, msgType = 'tex
   };
 }
 
+function addExtraTeacher(rawName) {
+  const name = String(rawName || '').trim();
+  if (!name || name.length < 2 || name.length > 16) {
+    throw new Error('教师姓名长度应为 2-16 个字');
+  }
+  const activeTerm = getActiveTerm();
+  const cur = Array.isArray(activeTerm.extraTeachers) ? activeTerm.extraTeachers : [];
+  const next = [...new Set([...cur, name])];
+  db.run('UPDATE terms SET extra_teachers_json = ? WHERE id = ?', [JSON.stringify(next), activeTerm.id]);
+  persistDb();
+  return {
+    teacher: name,
+    settings: getSettings(),
+    schoolTeachers: getSchoolTeacherRoster()
+  };
+}
+
 module.exports = {
   initDatabase,
   listTerms,
@@ -965,6 +982,7 @@ module.exports = {
   switchActiveTerm,
   getSettings,
   getSchoolTeacherRoster,
+  addExtraTeacher,
   updateSettings,
   replaceTimetableEntries,
   upsertTimetableCell,

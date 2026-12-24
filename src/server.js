@@ -26,15 +26,28 @@ const { matchSchoolTeacher } = require('./teacherMatcher');
 const { generateFeedbackReports } = require('./feedbackGenerator');
 const { exportPatrolExcelBuffer, exportWeekExcelBuffer, exportTermExcelBuffer } = require('./excelExporter');
 
-function validateSchoolTeacherOrError(teacherInput) {
+function validateSchoolTeacherOrError(teacherInput, { allowAddNewTeacher = false } = {}) {
   const raw = String(teacherInput || '').trim();
   if (!raw) return { ok: true, teacher: '' };
   const roster = db.getSchoolTeacherRoster();
   const match = matchSchoolTeacher(raw, roster);
   if (!match.matched) {
+    if (allowAddNewTeacher) {
+      const added = db.addExtraTeacher(raw);
+      return {
+        ok: true,
+        teacher: added.teacher,
+        matchType: 'added',
+        addedToRoster: true,
+        settings: added.settings,
+        schoolTeachers: added.schoolTeachers
+      };
+    }
     return {
       ok: false,
-      error: `“${raw}”不在本校教师名单中（仅允许匹配本校 ${roster.length} 位教师以防出错）。请重说或从下拉名单选择，若是新入职教师可在“排班与设置”中补充。`
+      code: 'TEACHER_NOT_IN_ROSTER',
+      rawTeacher: raw,
+      error: `“${raw}”暂不在本学期课表名单中（共 ${roster.length} 位）。如是新进/休完产假返岗老师，可一键加入本校名单；否则请检查是否打错字。`
     };
   }
   return { ok: true, teacher: match.teacher, matchType: match.matchType };
@@ -421,17 +434,36 @@ app.post('/api/patrol/:date/grade-slot', (req, res) => {
   }
 });
 
-// Quick 1-click substitute teacher update (换课/代课 — strictly school roster only!)
+// Register a mid-semester new/returning school teacher (e.g. 新进/休完产假返岗) into active term roster
+app.post('/api/teachers/roster', (req, res) => {
+  try {
+    const { name } = req.body || {};
+    const added = db.addExtraTeacher(name);
+    broadcast({
+      type: 'settings_updated',
+      settings: added.settings,
+      schoolTeachers: added.schoolTeachers
+    });
+    res.json({ ok: true, ...added });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Quick 1-click substitute teacher update (换课/代课 — school roster + 1-click add new/returning teacher)
 app.patch('/api/patrol/:date/teacher', (req, res) => {
   try {
     const dateStr = req.params.date;
-    const { classCode, slot, periodNum, teacher, recorder = '' } = req.body || {};
+    const { classCode, slot, periodNum, teacher, recorder = '', allowAddNewTeacher = false } = req.body || {};
     if (!classCode || !slot) {
       return res.status(400).json({ error: '缺少班级或时段信息' });
     }
-    const check = validateSchoolTeacherOrError(teacher);
+    const check = validateSchoolTeacherOrError(teacher, { allowAddNewTeacher: Boolean(allowAddNewTeacher) });
     if (!check.ok) {
-      return res.status(400).json({ error: check.error });
+      return res.status(400).json({ error: check.error, code: check.code, rawTeacher: check.rawTeacher });
+    }
+    if (check.addedToRoster) {
+      broadcast({ type: 'settings_updated', settings: check.settings, schoolTeachers: check.schoolTeachers });
     }
     db.updateTeacherQuick(dateStr, { classCode, slot, periodNum, teacher: check.teacher, recorder });
     const payload = buildDayPayload(dateStr);
@@ -443,7 +475,12 @@ app.patch('/api/patrol/:date/teacher', (req, res) => {
       flashClassCode: classCode
     });
 
-    res.json({ ...payload, resolvedTeacher: check.teacher });
+    res.json({
+      ...payload,
+      resolvedTeacher: check.teacher,
+      addedToRoster: Boolean(check.addedToRoster),
+      schoolTeachers: check.schoolTeachers || undefined
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -456,9 +493,12 @@ app.post('/api/patrol/:date/entry', (req, res) => {
     if (!body.classCode || !body.slot) {
       return res.status(400).json({ error: '缺少班级或时段信息' });
     }
-    const check = validateSchoolTeacherOrError(body.teacher);
+    const check = validateSchoolTeacherOrError(body.teacher, { allowAddNewTeacher: Boolean(body.allowAddNewTeacher) });
     if (!check.ok) {
-      return res.status(400).json({ error: check.error });
+      return res.status(400).json({ error: check.error, code: check.code, rawTeacher: check.rawTeacher });
+    }
+    if (check.addedToRoster) {
+      broadcast({ type: 'settings_updated', settings: check.settings, schoolTeachers: check.schoolTeachers });
     }
     const saved = db.upsertPatrolEntry({
       date: dateStr,
@@ -483,7 +523,12 @@ app.post('/api/patrol/:date/entry', (req, res) => {
       flashClassCode: saved.class_code
     });
 
-    res.json({ entry: saved, ...payload });
+    res.json({
+      entry: saved,
+      ...payload,
+      addedToRoster: Boolean(check.addedToRoster),
+      schoolTeachers: check.schoolTeachers || undefined
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -542,18 +587,31 @@ app.post('/api/patrol/:date/bulk-fill', (req, res) => {
 app.post('/api/patrol/:date/voice-parse', (req, res) => {
   try {
     const dateStr = req.params.date;
-    const { text, defaultSlot = 'am', defaultPeriodNum = 1 } = req.body || {};
+    const { text, defaultSlot = 'am', defaultPeriodNum = 1, defaultGrade = '' } = req.body || {};
     const settings = db.getSettings();
     const schoolRoster = db.getSchoolTeacherRoster();
+    let resolvedDefaultGrade = String(defaultGrade || '').trim();
+    if (!resolvedDefaultGrade) {
+      const { day } = db.getPatrolDayWithEntries(dateStr);
+      const gs = day.grade_slots || {};
+      const matchingSlotGrades = ['七年级', '八年级', '九年级'].filter(g => Boolean(gs[g]?.[defaultSlot]));
+      if (matchingSlotGrades.length === 1) {
+        resolvedDefaultGrade = matchingSlotGrades[0];
+      } else {
+        const anyActiveGrades = ['七年级', '八年级', '九年级'].filter(g => gs[g]?.early || gs[g]?.am || gs[g]?.pm);
+        if (anyActiveGrades.length === 1) resolvedDefaultGrade = anyActiveGrades[0];
+      }
+    }
     const parsed = parseVoiceText(text || '', {
       date: dateStr,
       defaultSlot,
       defaultPeriodNum: Number(defaultPeriodNum || 1),
+      defaultGrade: resolvedDefaultGrade,
       settings,
       lookupLessonFn: db.lookupLesson,
       schoolRoster
     });
-    res.json({ items: parsed });
+    res.json({ items: parsed, inferredGrade: resolvedDefaultGrade });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -562,19 +620,32 @@ app.post('/api/patrol/:date/voice-parse', (req, res) => {
 app.post('/api/patrol/:date/voice-commit', (req, res) => {
   try {
     const dateStr = req.params.date;
-    const { items = [], recorder = '', shareToChat = false } = req.body || {};
+    const { items = [], recorder = '', shareToChat = false, allowAddNewTeacher = false } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: '没有可保存的语音解析记录' });
     }
 
-    // Strict school roster validation on every item before writing
+    // School roster validation on every item before writing (supports 1-click add new/returning teacher)
     const validatedItems = [];
+    let latestAddedSettings = null;
+    let latestAddedRoster = null;
     for (const item of items) {
-      const check = validateSchoolTeacherOrError(item.teacher);
+      const check = validateSchoolTeacherOrError(item.teacher, { allowAddNewTeacher: Boolean(allowAddNewTeacher) });
       if (!check.ok) {
-        return res.status(400).json({ error: `${item.classCode}班：${check.error}` });
+        return res.status(400).json({
+          error: `${item.classCode}班：${check.error}`,
+          code: check.code,
+          rawTeacher: check.rawTeacher
+        });
+      }
+      if (check.addedToRoster) {
+        latestAddedSettings = check.settings;
+        latestAddedRoster = check.schoolTeachers;
       }
       validatedItems.push({ ...item, teacher: check.teacher });
+    }
+    if (latestAddedRoster) {
+      broadcast({ type: 'settings_updated', settings: latestAddedSettings, schoolTeachers: latestAddedRoster });
     }
 
     const savedList = [];

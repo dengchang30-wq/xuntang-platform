@@ -141,10 +141,9 @@ function matchSchoolTeacher(rawInput, rosterNames) {
     const surnameExact = (inFuzzy[0] || '') === (item.fuzzyTokens[0] || '');
     const sameCharCount = [...cleanRaw].filter((ch, i) => item.base[i] === ch).length;
 
-    // Require strong similarity + surname alignment so non-school names (e.g. 张伟 / 张三 / 李四) are strictly rejected!
+    // Require strong similarity + surname alignment so new teachers or non-school names are never silently rewritten!
     const isStrong =
       (item.len >= 3 && surnameExact && matchedSyllables >= 2 && totalDist <= 2) ||
-      (item.len === 3 && sameCharCount >= 2 && totalDist <= 2) ||
       (item.len === 2 && surnameExact && totalDist <= 1);
 
     if (isStrong) {

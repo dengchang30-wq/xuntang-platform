@@ -1,7 +1,7 @@
 {
-  "version": "1.0.10",
-  "notes": "等第改为仅保留 A / B / 空白（移除 C），并修复选择空白保存/换课/刷新后被自动重置回 A 的问题",
-  "updatedAt": "2026-12-24T08:10:37.593Z",
+  "version": "1.0.11",
+  "notes": "智能识别支持直接说/写“一班/1班/十三班”并自动按当前已选年级匹配班号；支持新进/休完产假返岗老师在改名和语音预览时一键加入本校名单；顺带修复“第6组”被误吞成“第6节”和异姓误改问题",
+  "updatedAt": "2026-12-24T08:20:22.861Z",
   "files": [
     {
       "path": "package.json",
@@ -10,13 +10,13 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "12ff0f6fc6995320d878e3469d7cb93746c017f1eb740e54bb5f10ec540ae4b2",
-      "size": 93532
+      "sha256": "b1e6aa4af9a6c054ed519c962d322730113aabaeb35718d3dcf6c912b2871c40",
+      "size": 98641
     },
     {
       "path": "public/index.html",
-      "sha256": "db960c35214af90e1b56758bd07f8e168750de443947690ff08bc18af77aa7d3",
-      "size": 37818
+      "sha256": "859459da3db2ce617b12eda9b210545020848c8d41e1f4e320ff09ae07291f42",
+      "size": 37919
     },
     {
       "path": "public/styles.css",
@@ -35,8 +35,8 @@
     },
     {
       "path": "src/db.js",
-      "sha256": "327aa3bdf4f4594f265cbeb07b75f181c0c57069675c6f4c3e1ee6112a1d3e17",
-      "size": 35824
+      "sha256": "102e41f3dcfae403951e5ee498b4573db784d250e9ab2d9553a578288e625e23",
+      "size": 36446
     },
     {
       "path": "src/excelExporter.js",
@@ -55,13 +55,13 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "9b86e3db767f8762eacba68e337124d637b9fcb2d35451277a8eb68a0c9f6c52",
-      "size": 30587
+      "sha256": "4baa48a0e655a164babb3a5e05f52738224fb11a5b0a98f480ea66810e35d152",
+      "size": 33560
     },
     {
       "path": "src/teacherMatcher.js",
-      "sha256": "5ceca2789d49fbe0a04d324fef8d7f13f6e49743974ca5a007e1986198eaee72",
-      "size": 6777
+      "sha256": "6fb497349ced9007506b8352ae12db76744e1c7a4affd65520710d456dbe1381",
+      "size": 6702
     },
     {
       "path": "src/timetableParser.js",
@@ -75,8 +75,8 @@
     },
     {
       "path": "src/voiceParser.js",
-      "sha256": "2fbb07af1ada548743481a88f8c7578ab2554c725e851c2d00698819d6acad50",
-      "size": 18027
+      "sha256": "7f11d782ea9725404eb3e72e04c21f3174d04474d7ad63b644d906e394841e08",
+      "size": 20971
     },
     {
       "path": "start.js",
