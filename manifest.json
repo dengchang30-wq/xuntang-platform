@@ -1,7 +1,7 @@
 {
-  "version": "1.0.5",
-  "notes": "优化8.5MB极速安装包：首次启动自动通过阿里npmmirror与hf-mirror国内镜像安装离线中文语音引擎",
-  "updatedAt": "2026-12-24T07:14:26.566Z",
+  "version": "1.0.6",
+  "notes": "离线中文语音模型升级为阿里云魔搭社区 ModelScope 国内免 VPN 高速镜像自动下载，并支持启动器自更新立即生效",
+  "updatedAt": "2026-12-24T07:21:53.239Z",
   "files": [
     {
       "path": "package.json",
@@ -80,8 +80,8 @@
     },
     {
       "path": "start.js",
-      "sha256": "2e32b0bc485fcb0528f3ddd08b15de8b047bf5b9ae4a31cddbcaf6a8cdf0b345",
-      "size": 8301
+      "sha256": "a8ea3a3a4f599192c3e8894dd578168c1979b8ddf077b5ef62623893f8ca7291",
+      "size": 9814
     },
     {
       "path": "使用说明.md",

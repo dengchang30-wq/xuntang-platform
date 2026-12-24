@@ -28,19 +28,24 @@ async function downloadFileWithProgress(url, destPath, label) {
   const tmp = `${destPath}.tmp`;
   fs.mkdirSync(path.dirname(destPath), { recursive: true });
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 180000);
+  let timer = setTimeout(() => ctrl.abort(new Error('连接超时')), 25000);
+  const resetStallTimer = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => ctrl.abort(new Error('下载中断超时')), 45000);
+  };
   try {
     const res = await fetch(url, { signal: ctrl.signal, redirect: 'follow' });
-    clearTimeout(timer);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const total = Number(res.headers.get('content-length') || 0);
     const reader = res.body.getReader();
     const ws = fs.createWriteStream(tmp);
     let received = 0;
     let lastPct = -1;
+    resetStallTimer();
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
+      resetStallTimer();
       ws.write(Buffer.from(value));
       received += value.length;
       if (total > 1024 * 1024) {
@@ -51,6 +56,7 @@ async function downloadFileWithProgress(url, destPath, label) {
         }
       }
     }
+    clearTimeout(timer);
     await new Promise((resolve, reject) => {
       ws.on('finish', resolve);
       ws.on('error', reject);
@@ -86,54 +92,70 @@ async function ensureWindowsVoicePack() {
     }
   }
 
-  // 2. Ensure 79MB Paraformer-zh Chinese model via China domestic mirrors (hf-mirror -> ghfast -> huggingface)
+  // 2. Ensure 74MB Paraformer-zh Chinese model via China domestic mirrors (Alibaba ModelScope -> gh-proxy -> hf-mirror -> HuggingFace)
   if (!fs.existsSync(modelFile) || !fs.existsSync(tokensFile)) {
-    console.log('[首次配置 2/2] 正在通过国内免 VPN 镜像下载免费离线中文语音模型（约 79MB，只需下载这一次）...');
-    const directMirrors = [
-      { name: '国内镜像 (hf-mirror)', base: 'https://hf-mirror.com/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' },
-      { name: 'HuggingFace 直连', base: 'https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' }
+    console.log('[首次配置 2/2] 正在通过国内免 VPN 高速镜像下载免费离线中文语音模型（约 74MB，只需下载这一次）...');
+    let ok = false;
+
+    const archiveMirrors = [
+      {
+        name: '阿里云魔搭社区国内镜像 (ModelScope)',
+        url: 'https://modelscope.cn/models/zhaochaoqun/sherpa-onnx-asr-models/resolve/master/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2'
+      },
+      {
+        name: '国内加速节点 (gh-proxy)',
+        url: 'https://gh-proxy.com/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2'
+      }
     ];
 
-    let ok = false;
-    for (const m of directMirrors) {
-      try {
-        console.log(`  尝试节点：${m.name}...`);
-        if (!fs.existsSync(tokensFile)) {
-          await downloadFileWithProgress(`${m.base}/tokens.txt`, tokensFile, '词表 tokens.txt');
-        }
-        if (!fs.existsSync(modelFile)) {
-          await downloadFileWithProgress(`${m.base}/model.int8.onnx`, modelFile, '中文语音模型');
-        }
-        ok = true;
-        console.log('[完成] 离线中文语音模型已就绪，以后永久免费离线可用！\n');
-        break;
-      } catch (err) {
-        console.log(`  ${m.name} 失败：${err.message}`);
-      }
-    }
-
-    // Fallback: GitHub release archive via domestic proxy + built-in Windows tar
-    if (!ok) {
-      const tarUrl = 'https://ghfast.top/https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2';
+    for (const m of archiveMirrors) {
       const tmpTar = path.join(rootDir, 'data', 'paraformer.tar.bz2');
       try {
-        console.log('  尝试备用国内代理节点 (ghfast)...');
-        await downloadFileWithProgress(tarUrl, tmpTar, '中文语音压缩包');
+        console.log(`  尝试节点：${m.name}...`);
+        await downloadFileWithProgress(m.url, tmpTar, '中文语音模型');
+        console.log('  正在解压语音模型到 models 目录...');
         fs.mkdirSync(path.join(rootDir, 'models'), { recursive: true });
-        const tr = spawnSync('tar', ['-xjf', tmpTar, '-C', path.join(rootDir, 'models')], { stdio: 'inherit' });
+        const tr = spawnSync('tar', ['-xf', tmpTar, '-C', path.join(rootDir, 'models')], { stdio: 'inherit' });
         if (fs.existsSync(tmpTar)) fs.unlinkSync(tmpTar);
-        if (tr.status === 0 && fs.existsSync(modelFile)) {
+        if (tr.status === 0 && fs.existsSync(modelFile) && fs.existsSync(tokensFile)) {
           ok = true;
-          console.log('[完成] 离线中文语音模型解压完成，以后永久免费离线可用！\n');
+          console.log('[完成] 离线中文语音模型已就绪，以后永久免费离线可用！\n');
+          break;
         }
+        throw new Error('解压未找到模型文件');
       } catch (err) {
-        console.log(`  备用节点失败：${err.message}`);
+        console.log(`  ${m.name} 失败：${err.message}`);
         if (fs.existsSync(tmpTar)) { try { fs.unlinkSync(tmpTar); } catch {} }
       }
     }
 
     if (!ok) {
-      console.log('[提示] 离线语音模型暂未下载完成（巡堂表格、查老师、自动反馈与 Excel 导出均已可正常使用），下次启动会自动续下。\n');
+      const directMirrors = [
+        { name: '国内镜像 (hf-mirror)', base: 'https://hf-mirror.com/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' },
+        { name: 'HuggingFace 直连', base: 'https://huggingface.co/csukuangfj/sherpa-onnx-paraformer-zh-small-2024-03-09/resolve/main' }
+      ];
+      for (const m of directMirrors) {
+        try {
+          console.log(`  尝试备用节点：${m.name}...`);
+          if (!fs.existsSync(tokensFile)) {
+            await downloadFileWithProgress(`${m.base}/tokens.txt`, tokensFile, '词表 tokens.txt');
+          }
+          if (!fs.existsSync(modelFile)) {
+            await downloadFileWithProgress(`${m.base}/model.int8.onnx`, modelFile, '中文语音模型');
+          }
+          ok = true;
+          console.log('[完成] 离线中文语音模型已就绪，以后永久免费离线可用！\n');
+          break;
+        } catch (err) {
+          console.log(`  ${m.name} 失败：${err.message}`);
+        }
+      }
+    }
+
+    if (!ok) {
+      console.log('[提示] 离线语音模型暂未下载完成（巡堂表格、查老师、自动反馈与 Excel 导出均已可正常使用），下次启动会自动续下。');
+      console.log('       也可手动浏览器下载（免 VPN）：https://modelscope.cn/models/zhaochaoqun/sherpa-onnx-asr-models/resolve/master/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2');
+      console.log('       解压后把 sherpa-onnx-paraformer-zh-small-2024-03-09 文件夹放入本目录的 models 文件夹即可。\n');
     }
   }
 }
@@ -142,7 +164,7 @@ async function autoSyncOnStartup() {
   try {
     const updater = require('./src/updater');
     const cfg = updater.readUpdateConfig();
-    if (!cfg.repo) return;
+    if (!cfg.repo) return false;
     console.log('[自动同步] 正在通过国内免 VPN 节点检查是否有最新修改...');
     const info = await Promise.race([
       updater.checkForUpdates(),
@@ -152,12 +174,14 @@ async function autoSyncOnStartup() {
       console.log(`[自动同步] 发现新版本 v${info.latestVersion}（当前 v${info.currentVersion}），正在自动更新代码...`);
       const res = await updater.applyUpdates();
       console.log(`[自动同步] ✓ 已自动更新到 v${res.version}（更新 ${res.updatedFiles.length} 个代码文件，本地巡堂记录与课表完好无损）！\n`);
+      return res.updatedFiles.includes('start.js');
     } else if (info && info.configured) {
       console.log(`[自动同步] 当前已是最新版 v${info.currentVersion}（${info.mirrorName}，${info.elapsedMs}ms）。\n`);
     }
   } catch {
     console.log('[自动同步] 当前离线或网络较慢，已跳过在线检查，直接使用本地版本启动。\n');
   }
+  return false;
 }
 
 let firstLaunch = true;
@@ -185,7 +209,16 @@ function launchServer() {
 }
 
 (async () => {
-  await autoSyncOnStartup();
+  const startJsUpdated = await autoSyncOnStartup();
+  if (startJsUpdated && process.env.RELAUNCHED_START !== '1') {
+    console.log('[自动同步] 启动器已升级，正在应用新启动器...\n');
+    const res = spawnSync(process.execPath, [__filename], {
+      cwd: rootDir,
+      stdio: 'inherit',
+      env: { ...process.env, RELAUNCHED_START: '1' }
+    });
+    process.exit(res.status || 0);
+  }
   await ensureWindowsVoicePack();
   console.log('[启动中] 正在启动本地服务，就绪后会自动打开浏览器...');
   console.log('[提示] 保持此黑色窗口开启即可，关闭窗口将停止服务。\n');
