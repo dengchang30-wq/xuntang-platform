@@ -523,8 +523,6 @@
 
       const cp = boot.currentPeriod;
       if (cp) {
-        const val = `${cp.slot}:${cp.periodNum}`;
-        $('#voiceDefaultPeriod').value = val;
         state.mobileSlot = cp.slot;
         state.ttFilter.slotKey = cp.slotKey;
       }
@@ -1032,18 +1030,46 @@
     }
   }
 
+  function getCurrentVoiceTargetSession() {
+    const all = getAllSelectedSessions();
+    if (!all.length) return null;
+
+    if (state.activeGrade !== 'all') {
+      const gradeSlots = getGradeActiveSlots(state.activeGrade);
+      if (gradeSlots.length > 0) {
+        if (isMobileView()) {
+          const mob = gradeSlots.find(s => s.slot === state.mobileSlot);
+          if (mob) return mob;
+        }
+        if (state.lastSelectedSession && state.lastSelectedSession.grade === state.activeGrade) {
+          const hit = gradeSlots.find(s => s.slot === state.lastSelectedSession.slot && s.periodNum === state.lastSelectedSession.periodNum);
+          if (hit) return hit;
+        }
+        return gradeSlots[gradeSlots.length - 1];
+      }
+    }
+
+    if (state.lastSelectedSession) {
+      const hit = all.find(s =>
+        s.grade === state.lastSelectedSession.grade &&
+        s.slot === state.lastSelectedSession.slot &&
+        s.periodNum === state.lastSelectedSession.periodNum
+      );
+      if (hit) return hit;
+    }
+    return all[all.length - 1];
+  }
+
   function updateVoiceTargetHint() {
     const hint = $('#voiceTargetHint');
-    const periodSel = $('#voiceDefaultPeriod');
-    if (!hint || !periodSel) return;
-    const [defaultSlot, defaultPeriodNum] = (periodSel.value || 'am:1').split(':');
-    const grade = resolveVoiceDefaultGrade(defaultSlot);
-    const pLabel = periodLabelFromSlot(defaultSlot, Number(defaultPeriodNum));
-    if (grade) {
-      hint.innerHTML = `默认 <strong>${escapeHtml(grade)}·${escapeHtml(pLabel)}</strong>，直接说“一班/1班”即可`;
-    } else {
-      hint.innerHTML = `默认 <strong>${escapeHtml(pLabel)}</strong>，请先选年级或报完整班号`;
+    if (!hint) return;
+    const target = getCurrentVoiceTargetSession();
+    if (!target) {
+      hint.innerHTML = `<span style="color:var(--sleep);font-weight:600">请先在上方选好今天要查的节次</span>（仅可填写已选当堂课）`;
+      return;
     }
+    const pLabel = periodLabelFromSlot(target.slot, target.periodNum);
+    hint.innerHTML = `当堂课：<strong>${escapeHtml(target.grade)}·${escapeHtml(pLabel)}</strong>`;
   }
 
   // ==================== OFFLINE VOICE RECORDING (PATROL DIRECT-TO-TABLE) ====================
@@ -1119,38 +1145,29 @@
   }
 
   // ==================== VOICE PARSER FLOW ====================
-  function resolveVoiceDefaultGrade(defaultSlot) {
-    const gs = state.dayInfo?.grade_slots || {};
-    if (state.activeGrade !== 'all' && gs[state.activeGrade]?.[defaultSlot]) {
-      return state.activeGrade;
-    }
-    const matchingSlotGrades = ['七年级', '八年级', '九年级'].filter(g => Boolean(gs[g]?.[defaultSlot]));
-    if (matchingSlotGrades.length === 1) {
-      return matchingSlotGrades[0];
-    }
-    if (state.activeGrade !== 'all') {
-      return state.activeGrade;
-    }
-    const anyActive = ['七年级', '八年级', '九年级'].filter(g => gs[g]?.early || gs[g]?.am || gs[g]?.pm);
-    if (anyActive.length === 1) return anyActive[0];
-    return '';
-  }
-
   async function runVoiceParse() {
     const text = $('#voiceInput').value.trim();
     if (!text) {
       toast('请先说话或输入巡堂内容', 'error');
       return;
     }
-    const [defaultSlot, defaultPeriodNum] = $('#voiceDefaultPeriod').value.split(':');
-    const defaultGrade = resolveVoiceDefaultGrade(defaultSlot);
+    const target = getCurrentVoiceTargetSession();
+    if (!target) {
+      toast('请先在页面上方选择今天要查的那一节课，语音速记只能填写已选择的当堂课', 'error');
+      return;
+    }
     try {
       const data = await api(`/api/patrol/${state.currentDate}/voice-parse`, {
         method: 'POST',
-        body: { text, defaultSlot, defaultPeriodNum: Number(defaultPeriodNum), defaultGrade }
+        body: {
+          text,
+          defaultSlot: target.slot,
+          defaultPeriodNum: target.periodNum,
+          defaultGrade: target.grade
+        }
       });
       if (!data.items || data.items.length === 0) {
-        toast('未识别到班号（支持直接说“一班/1班”或“2503班”），请先选好年级与节次再试', 'error');
+        toast('未识别到班号（支持直接说“一班/1班”或完整班号）', 'error');
         return;
       }
       state.voicePreviewItems = data.items;
@@ -1168,7 +1185,7 @@
     }
     openVoiceDrawer({ focusInput: false });
     area.classList.remove('hidden');
-    $('#voicePreviewTitle').textContent = `已识别 ${state.voicePreviewItems.length} 条记录（写入后同年级其余未登记班将自动填老师并标 A）`;
+    $('#voicePreviewTitle').textContent = `已识别 ${state.voicePreviewItems.length} 条（写入当前当堂课）`;
 
     const catTag = c => c === 'praise' ? '表扬' : c === 'sleep' ? '上课睡觉' : c === 'other' ? '其他问题' : '正常/换课';
     $('#voicePreviewList').innerHTML = state.voicePreviewItems.map((item, idx) => `
@@ -1232,7 +1249,7 @@
       $('#voiceInput').value = '';
       renderVoicePreview();
       applyDayPayload(res);
-      toast(`已写入 ${res.saved.length} 条记录，同年级其余正常班已自动补齐教师与 A 等第！`, 'success');
+      toast(`已写入 ${res.saved.length} 条记录到当前当堂课巡堂表！`, 'success');
     } catch (err) {
       if (!allowAdd && err.data?.code === 'TEACHER_NOT_IN_ROSTER') {
         const raw = err.data.rawTeacher || '';
@@ -1674,7 +1691,6 @@
     // Floating right-side voice toggle & drawer
     $('#voiceFabToggle')?.addEventListener('click', toggleVoiceDrawer);
     $('#btnCloseVoiceDrawer')?.addEventListener('click', closeVoiceDrawer);
-    $('#voiceDefaultPeriod')?.addEventListener('change', updateVoiceTargetHint);
     document.addEventListener('keydown', e => {
       if (e.key === 'Escape' && $('#voiceFloatingDrawer') && !$('#voiceFloatingDrawer').classList.contains('hidden')) {
         closeVoiceDrawer();
@@ -1795,12 +1811,7 @@
         applyDayPayload(payload);
         if (periodNum > 0) {
           if (isMobileView()) state.mobileSlot = slot;
-          // Auto-sync voice quick-log default period to the session just opened
-          const vpSel = $('#voiceDefaultPeriod');
-          if (vpSel) {
-            const targetVal = slot === 'early' ? 'early:0' : `${slot}:${periodNum}`;
-            if ([...vpSel.options].some(o => o.value === targetVal)) vpSel.value = targetVal;
-          }
+          state.lastSelectedSession = { grade, slot, periodNum: slot === 'early' ? 0 : periodNum };
           renderPatrolView();
           const label = slot === 'early' ? '早自习' : `第${periodNum}节`;
           toast(
@@ -1810,6 +1821,10 @@
             'success'
           );
         } else {
+          if (state.lastSelectedSession && state.lastSelectedSession.grade === grade && state.lastSelectedSession.slot === slot) {
+            state.lastSelectedSession = null;
+          }
+          renderPatrolView();
           toast(`已取消【${grade}】该节次巡查`);
         }
       } catch (err) {
@@ -1828,6 +1843,8 @@
       const pill = e.target.closest('.session-pill');
       if (pill) {
         if (isMobileView()) state.mobileSlot = pill.dataset.slot;
+        const matched = getGradeActiveSlots(pill.dataset.grade).find(s => s.slot === pill.dataset.slot);
+        if (matched) state.lastSelectedSession = { grade: matched.grade, slot: matched.slot, periodNum: matched.periodNum };
         switchPatrolGrade(pill.dataset.grade);
       }
     });

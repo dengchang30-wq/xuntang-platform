@@ -1,7 +1,7 @@
 {
-  "version": "1.0.15",
-  "notes": "右侧语音悬浮开关改为纯圆形图标（无文字），语音抽屉瘦身为手机竖屏半宽（不遮挡左侧班级列表），去掉多余角标文字。",
-  "updatedAt": "2026-12-24T14:10:34.490Z",
+  "version": "1.0.16",
+  "notes": "砍掉语音抽屉右上角选节次下拉框，语音速记前后端均严格锁定只能填写已选择的当堂课，不会误写或自动打开未选节次。",
+  "updatedAt": "2026-12-24T14:24:15.061Z",
   "files": [
     {
       "path": "package.json",
@@ -10,13 +10,13 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "d4c38424c3ae906ae10f1bf940d8ca82955ac0ec56cd8ad5b6b32dfb7b35d5ad",
-      "size": 114441
+      "sha256": "7aab560a9d4a73af79c9f596067089bb92125e5dfbfff723cdcb37bf55957ec9",
+      "size": 114737
     },
     {
       "path": "public/index.html",
-      "sha256": "8217f3c6952da9961e8839dfc316f496ce75f3ac15af51b57964b73aa03d60d8",
-      "size": 38998
+      "sha256": "882728f607d84b91a27985e7dc447111e8185c079a57c18188e58919c521838a",
+      "size": 38503
     },
     {
       "path": "public/styles.css",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "1c480495dcdd790410d28dbe9fb821c0258d740394f5855670e14bcb75e60a86",
-      "size": 34116
+      "sha256": "5a93152861a7d57e9e815044f4e0cac540b93f7634d131118dee6243b5f61ae4",
+      "size": 37807
     },
     {
       "path": "src/teacherMatcher.js",

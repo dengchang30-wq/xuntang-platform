@@ -18,7 +18,9 @@ const {
   parseDateParts,
   getWeekNumber,
   detectCurrentPeriod,
-  getPeriodMeta
+  getPeriodMeta,
+  getClassMeta,
+  slotKeyFromSlotAndPeriod
 } = require('./constants');
 const { parseTimetableExcel, resolveLessonForWeek } = require('./timetableParser');
 const { parseVoiceText, correctPatrolTranscript } = require('./voiceParser');
@@ -592,34 +594,105 @@ app.post('/api/patrol/:date/bulk-fill', (req, res) => {
   }
 });
 
+function getActiveSessionsList(gradeSlots = {}) {
+  const list = [];
+  for (const grade of ['七年级', '八年级', '九年级']) {
+    const gs = gradeSlots[grade] || {};
+    if (gs.early) list.push({ grade, slot: 'early', periodNum: 0, label: '早自习' });
+    if (gs.am) list.push({ grade, slot: 'am', periodNum: Number(gs.am), label: `上午第${gs.am}节` });
+    if (gs.pm) list.push({ grade, slot: 'pm', periodNum: Number(gs.pm), label: `下午第${gs.pm}节` });
+  }
+  return list;
+}
+
+function isSessionSelected(gradeSlots, grade, slot, periodNum) {
+  const gs = gradeSlots?.[grade];
+  if (!gs) return false;
+  if (slot === 'early') return Boolean(gs.early);
+  if (slot === 'am') return Number(gs.am) === Number(periodNum);
+  if (slot === 'pm') return Number(gs.pm) === Number(periodNum);
+  return false;
+}
+
 app.post('/api/patrol/:date/voice-parse', (req, res) => {
   try {
     const dateStr = req.params.date;
-    const { text, defaultSlot = 'am', defaultPeriodNum = 1, defaultGrade = '' } = req.body || {};
+    const { text, defaultSlot = '', defaultPeriodNum = 0, defaultGrade = '' } = req.body || {};
     const settings = db.getSettings();
     const schoolRoster = db.getSchoolTeacherRoster();
-    let resolvedDefaultGrade = String(defaultGrade || '').trim();
-    if (!resolvedDefaultGrade) {
-      const { day } = db.getPatrolDayWithEntries(dateStr);
-      const gs = day.grade_slots || {};
-      const matchingSlotGrades = ['七年级', '八年级', '九年级'].filter(g => Boolean(gs[g]?.[defaultSlot]));
-      if (matchingSlotGrades.length === 1) {
-        resolvedDefaultGrade = matchingSlotGrades[0];
-      } else {
-        const anyActiveGrades = ['七年级', '八年级', '九年级'].filter(g => gs[g]?.early || gs[g]?.am || gs[g]?.pm);
-        if (anyActiveGrades.length === 1) resolvedDefaultGrade = anyActiveGrades[0];
-      }
+    const { day } = db.getPatrolDayWithEntries(dateStr);
+    const gradeSlots = day.grade_slots || {};
+    const activeSessions = getActiveSessionsList(gradeSlots);
+
+    if (activeSessions.length === 0) {
+      return res.status(400).json({
+        error: '请先在页面上方选择今天要查的那一节课，语音速记只能填写已选择的当堂课'
+      });
     }
+
+    // Resolve default target strictly from already-selected active sessions
+    const reqGrade = String(defaultGrade || '').trim();
+    const reqSlot = String(defaultSlot || '').trim();
+    const reqPeriodNum = Number(defaultPeriodNum || 0);
+    let target = activeSessions.find(s => s.grade === reqGrade && s.slot === reqSlot && s.periodNum === reqPeriodNum)
+      || activeSessions.filter(s => s.grade === reqGrade).slice(-1)[0]
+      || activeSessions[activeSessions.length - 1];
+
     const parsed = parseVoiceText(text || '', {
       date: dateStr,
-      defaultSlot,
-      defaultPeriodNum: Number(defaultPeriodNum || 1),
-      defaultGrade: resolvedDefaultGrade,
+      defaultSlot: target.slot,
+      defaultPeriodNum: target.periodNum,
+      defaultGrade: target.grade,
       settings,
       lookupLessonFn: db.lookupLesson,
       schoolRoster
     });
-    res.json({ items: parsed, inferredGrade: resolvedDefaultGrade });
+
+    const { weekday } = parseDateParts(dateStr);
+    const weekNum = getWeekNumber(dateStr, settings.termStartMonday);
+    const isOddWeek = weekNum % 2 === 1;
+    const lookupWeekday = weekday >= 1 && weekday <= 5 ? weekday : 1;
+
+    const validated = [];
+    for (const item of parsed) {
+      if (isSessionSelected(gradeSlots, item.grade, item.slot, item.periodNum)) {
+        validated.push(item);
+        continue;
+      }
+
+      const gradeActive = activeSessions.filter(s => s.grade === item.grade);
+      if (gradeActive.length === 0) {
+        return res.status(400).json({
+          error: `【${item.grade}】今日尚未选择查课节次，语音速记只能填写已选择的当堂课，请先选课再录`
+        });
+      }
+
+      const spokeExplicitPeriod = /(早自习|早读|上午|下午|第\s*[1-7一二三四五六七]\s*节)/.test(item.rawSegment || '');
+      if (!spokeExplicitPeriod && gradeActive.length === 1) {
+        // Snap cross-grade full class code (e.g. 2503班) to that grade's single active session
+        const snapped = gradeActive[0];
+        const sk = slotKeyFromSlotAndPeriod(snapped.slot, snapped.periodNum);
+        const lesson = resolveLessonForWeek(db.lookupLesson(item.classCode, lookupWeekday, sk), isOddWeek);
+        const newTtTeacher = lesson ? lesson.teacher : '';
+        validated.push({
+          ...item,
+          slot: snapped.slot,
+          periodNum: snapped.periodNum,
+          slotKey: sk,
+          timetableTeacher: newTtTeacher,
+          teacher: item.isSubstitute ? item.teacher : newTtTeacher,
+          subject: lesson ? lesson.subject : '',
+          room: lesson ? lesson.room : ''
+        });
+        continue;
+      }
+
+      return res.status(400).json({
+        error: `【${item.grade}】未选择该节次，语音速记只能填写已选择的当堂课（当前已选：${gradeActive.map(s => s.label).join('、')}）`
+      });
+    }
+
+    res.json({ items: validated, inferredGrade: target.grade, activeSession: target });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -631,6 +704,21 @@ app.post('/api/patrol/:date/voice-commit', (req, res) => {
     const { items = [], recorder = '', shareToChat = false, allowAddNewTeacher = false } = req.body || {};
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: '没有可保存的语音解析记录' });
+    }
+
+    const settings = db.getSettings();
+    const { day } = db.getPatrolDayWithEntries(dateStr);
+    const gradeSlots = day.grade_slots || {};
+
+    // Ensure every item targets an already-selected session (never auto-open unselected periods)
+    for (const item of items) {
+      const clsMeta = getClassMeta(item.classCode, settings.classes);
+      const pNum = item.slot === 'early' ? 0 : Number(item.periodNum || 1);
+      if (!isSessionSelected(gradeSlots, clsMeta.grade, item.slot, pNum)) {
+        return res.status(400).json({
+          error: `${item.classCode}班对应节次尚未选为当日巡查课，语音速记只能填写已选择的当堂课`
+        });
+      }
     }
 
     // School roster validation on every item before writing (supports 1-click add new/returning teacher)
