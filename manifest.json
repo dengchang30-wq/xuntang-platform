@@ -1,7 +1,7 @@
 {
-  "version": "1.0.12",
-  "notes": "当日超过3次巡堂时新增节次等第默认留空待语音/手动输入；移除巡堂登记页和顶栏的本学期总表按钮（保留在自动反馈与导出页）；新增导出当日所有巡堂表格高清 PNG 图片（含预览与手机长按保存）",
-  "updatedAt": "2026-12-24T08:34:12.071Z",
+  "version": "1.0.13",
+  "notes": "严格区分违纪与正常记录：只有识别出睡觉/玩电子产品/玩球/讲话/吃东西等真实课堂违纪才会自动标 B；换课、调课、代课、考试、操场上课等非违纪情况保持 A 且不进入问题通报",
+  "updatedAt": "2026-12-24T09:15:00.350Z",
   "files": [
     {
       "path": "package.json",
@@ -15,8 +15,8 @@
     },
     {
       "path": "public/index.html",
-      "sha256": "4ab8206a9e68a5e7af540e23cf841bd131877aa110ae942c46aa0727342c1460",
-      "size": 39083
+      "sha256": "e4c8426a8bf0d743308a0d1a0e95a8cea73690c0d9c29ff6b48dfd28f1f8f0bf",
+      "size": 39090
     },
     {
       "path": "public/styles.css",
@@ -75,8 +75,8 @@
     },
     {
       "path": "src/voiceParser.js",
-      "sha256": "7f11d782ea9725404eb3e72e04c21f3174d04474d7ad63b644d906e394841e08",
-      "size": 20971
+      "sha256": "8cb25c0b85b07d4e812711ca6ec6ca5c70fd69e6d4df15ea3fff298443d4790d",
+      "size": 23038
     },
     {
       "path": "start.js",

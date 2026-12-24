@@ -260,9 +260,24 @@ function extractVoiceTeacherSwap(text, schoolRoster) {
   return { found: false, isExplicitSwap: false, rawName: '', matchedClause: '', matchResult: null };
 }
 
-function classifyAndBuildContent(cleanedText) {
-  const s = cleanedText.trim();
-  if (!s) {
+const DISCIPLINE_VIOLATION_RE = /玩手机|看手机|带手机|电子手表|电话手表|小天才|玩手表|戴耳机|耳机|听歌|游戏机|平板|充电宝|排球|篮球|足球|乒乓球|羽毛球|玩球|弄球|拍球|玩具|魔方|转笔|玩卡片|折纸|画画|涂鸦|照镜子|梳头|化妆|传纸条|丢纸团|扔东西|打闹|推搡|讲话|说话|聊天|交头接耳|吵闹|喧哗|起哄|插嘴|乱走|走动|串座|离座|打架|骂人|顶撞|不听管教|违纪|违规|纪律差|秩序差|乱哄哄|东张西望|发呆|走神|开小差|不听讲|没听讲|不做笔记|没带书|没带课本|看课外书|看小说|看漫画|写其他作业|赶作业|抄作业|吃东西|吃零食|喝奶茶|喝饮料|嚼口香糖|迟到|早退|旷课|逃课|缺勤|未穿校服|没穿校服|染发|戴首饰|玩|弄|吃|吵|闹|扣分|批评|不良|混乱|趴着|躺/;
+
+const SWAP_OR_NORMAL_ONLY_RE = /^(?:(?:这节课?|本节课?|今天|现在|该节|此节)?(?:老师)?(?:姓名|名字)?(?:已经|已)?(?:换课|调课|代课|替课|换老师|改老师|修改老师|换人|调整|正常|正常上课|无异常|无问题|没问题|没有问题|无违纪|很好|一切正常)了?|[把由让给的了呢啊呀,\s，。；;：:]+)+$/;
+
+function cleanSwapFiller(text) {
+  let s = String(text || '').trim();
+  s = s.replace(/(?:这节课?|本节课?|该节|此节)?(?:老师)?(?:姓名|名字)?(?:已经|已)?(?:换课了|换课|调课了|调课|代课了|代课|替课了|替课|换了老师|换老师|改老师|修改老师|改名字|改姓名)/g, ' ');
+  s = s.replace(/^(?:这节课?|本节课?|把|由|让|给|老师|姓名|名字|的|了|[，,。；;：:\s])+/g, '');
+  s = s.replace(/(?:的|了|[，,。；;：:\s])+$/g, '');
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+function classifyAndBuildContent(cleanedText, { hasTeacherSwap = false } = {}) {
+  let s = String(cleanedText || '').trim();
+  if (hasTeacherSwap) {
+    s = cleanSwapFiller(s);
+  }
+  if (!s || SWAP_OR_NORMAL_ONLY_RE.test(s)) {
     return {
       category: 'normal',
       rating: 'A',
@@ -275,20 +290,8 @@ function classifyAndBuildContent(cleanedText) {
 
   const seat = extractSeatLocation(s);
 
-  const isSleep = /睡觉|打瞌睡|瞌睡|趴睡|趴着睡|睡着|伏案睡/.test(s);
-  const isPraise = !isSleep && /认真听写|认真默写|认真听讲|认真做题|大声朗读|大声诵读|专注|表扬|秩序好|纪律好|状态好|积极|非常认真/.test(s);
-  const isNormalPhrase = !isSleep && !isPraise && /^(正常|正常上课|无异常|无问题|很好|一切正常|换课|调课|代课)$/.test(s);
-
-  if (isNormalPhrase) {
-    return {
-      category: 'normal',
-      rating: 'A',
-      sleepCount: 0,
-      seatLocation: '',
-      issueDetail: '',
-      content: ''
-    };
-  }
+  const isSleep = /睡觉|打瞌睡|瞌睡|趴睡|趴着睡|睡着|伏案睡|闭眼睡|趴桌/.test(s);
+  const isPraise = !isSleep && /认真听写|认真默写|认真听讲|认真做题|大声朗读|大声诵读|专注|表扬|秩序好|纪律好|状态好|积极|非常认真|坐姿端正|整齐|安静|优秀|全神贯注|朗读声音洪亮/.test(s);
 
   if (isSleep) {
     const sleepCount = extractSleepCount(s, seat.raw);
@@ -315,6 +318,20 @@ function classifyAndBuildContent(cleanedText) {
       seatLocation: '',
       issueDetail: label,
       content: label
+    };
+  }
+
+  // ONLY mark as violation (other + rating B) if explicit school discipline violation is detected!
+  const isViolation = DISCIPLINE_VIOLATION_RE.test(s);
+  if (!isViolation) {
+    const remark = cleanSwapFiller(s);
+    return {
+      category: 'normal',
+      rating: 'A',
+      sleepCount: 0,
+      seatLocation: '',
+      issueDetail: '',
+      content: remark
     };
   }
 
@@ -467,7 +484,7 @@ function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 
       .replace(/\s+/g, ' ')
       .trim();
 
-    const classified = classifyAndBuildContent(remainder);
+    const classified = classifyAndBuildContent(remainder, { hasTeacherSwap: swap.found });
     const classMeta = getClassMeta(classFound.classCode, settings.classes);
 
     results.push({
