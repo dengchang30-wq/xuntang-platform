@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0",
-  "notes": "首发版本：多学期管理、一键升年级、离线中文语音识别、语音换课本校名单校准、课表单格微调、学期累计总表Excel导出、国内免VPN一键同步",
-  "updatedAt": "2026-12-24T06:50:16.007Z",
+  "version": "1.0.1",
+  "notes": "首发稳定版：多学期管理、一键升年级、离线中文语音识别、语音换课本校名单校准、课表单格微调、学期累计总表Excel、国内免VPN一键同步",
+  "updatedAt": "2026-12-24T06:53:34.810Z",
   "files": [
     {
       "path": "package.json",
@@ -70,8 +70,8 @@
     },
     {
       "path": "src/updater.js",
-      "sha256": "dcec30433643a6436e3e6a6dfcbc0fe7402554d8eab262bfed57b2d77a13daa8",
-      "size": 8646
+      "sha256": "516c3038709648f840c1e8137fe985f4fea6d49a8de549cbc4b94025c714e54c",
+      "size": 8919
     },
     {
       "path": "src/voiceParser.js",
@@ -84,24 +84,9 @@
       "size": 1923
     },
     {
-      "path": "一键同步更新.bat",
-      "sha256": "867d1450bfa3f5e8d78f2e04a505c2a3ab8fa46c4f14b8c2ed748daa5ee97c78",
-      "size": 77
-    },
-    {
-      "path": "一键开放局域网端口.bat",
-      "sha256": "4230f7d406144211ef24b4923bf0e73181f7479a16a1249fd698cf953d41e8b7",
-      "size": 631
-    },
-    {
       "path": "使用说明.md",
       "sha256": "c1515977f9866a10db8daa3fc0045c492afb57a2b74d79a110b0d5daee4a5e7d",
       "size": 4189
-    },
-    {
-      "path": "启动巡堂平台.bat",
-      "sha256": "b13954a91536c77e387b20d1b9ae836cc0055e5eabeb8ee443335aff848756e4",
-      "size": 232
     }
   ]
 }

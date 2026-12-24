@@ -5,16 +5,12 @@ const crypto = require('crypto');
 const ROOT_DIR = path.join(__dirname, '..');
 const CONFIG_PATH = path.join(ROOT_DIR, 'update-config.json');
 
-// Strict allowlist: NEVER touches data/, models/, seed/, or node_modules/
+// Strict allowlist: NEVER touches data/, models/, seed/, node_modules/, or .bat wrappers (CDNs block .bat)
 const ALLOWED_PREFIXES = ['src/', 'public/'];
 const ALLOWED_ROOT_FILES = new Set([
   'start.js',
   'package.json',
-  'update-config.json',
-  '使用说明.md',
-  '启动巡堂平台.bat',
-  '一键开放局域网端口.bat',
-  '一键同步更新.bat'
+  '使用说明.md'
 ]);
 
 function isAllowedUpdatePath(relPath) {
@@ -61,7 +57,6 @@ async function resolveLatestRefAndMirror(repo, branch = 'main') {
   const t0 = Date.now();
   let tagRef = null;
 
-  // Try jsDelivr metadata API first (works in mainland China without VPN, returns latest git tag)
   try {
     const metaBuf = await fetchWithTimeout(`https://data.jsdelivr.com/v1/package/gh/${repo}`, 6000);
     const meta = JSON.parse(metaBuf.toString('utf8'));
@@ -92,6 +87,7 @@ async function resolveLatestRefAndMirror(repo, branch = 'main') {
       if (manifest && manifest.version && Array.isArray(manifest.files)) {
         return {
           mirror: m,
+          mirrors,
           manifest,
           elapsedMs: Date.now() - t0
         };
@@ -138,19 +134,32 @@ async function checkForUpdates() {
   };
 }
 
+async function downloadFileWithFallback(mirrors, preferredMirror, encodedPath) {
+  const ordered = [preferredMirror, ...mirrors.filter(m => m.baseUrl !== preferredMirror.baseUrl)];
+  let lastErr = null;
+  for (const m of ordered) {
+    try {
+      return await fetchWithTimeout(`${m.baseUrl}/${encodedPath}`, 10000);
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || new Error(`下载失败: ${encodedPath}`);
+}
+
 async function applyUpdates() {
   const cfg = readUpdateConfig();
   if (!cfg.repo) {
     throw new Error('尚未绑定同步代码仓库，无法执行在线同步');
   }
-  const { mirror, manifest } = await resolveLatestRefAndMirror(cfg.repo, cfg.branch || 'main');
+  const { mirror, mirrors, manifest } = await resolveLatestRefAndMirror(cfg.repo, cfg.branch || 'main');
 
   // Stage all files in memory & verify SHA-256 checksums before touching disk
   const staged = [];
   for (const item of manifest.files) {
     if (!isAllowedUpdatePath(item.path)) continue;
     const encodedPath = item.path.split('/').map(encodeURIComponent).join('/');
-    const buf = await fetchWithTimeout(`${mirror.baseUrl}/${encodedPath}`, 10000);
+    const buf = await downloadFileWithFallback(mirrors, mirror, encodedPath);
     if (item.sha256 && sha256(buf) !== item.sha256) {
       throw new Error(`文件校验失败：${item.path}，已中止更新以保护本地程序`);
     }
