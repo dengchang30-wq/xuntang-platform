@@ -672,66 +672,63 @@
   </div>
 
   <!-- ==================== FLOATING RIGHT-SIDE VOICE TOGGLE & DRAWER ==================== -->
-  <button type="button" class="voice-fab-toggle" id="voiceFabToggle" title="展开/收起语音速记录入（下滑页面随时可用）" aria-label="语音速记开关">
-    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-    <span id="voiceFabLabel">语音录入</span>
+  <button type="button" class="voice-fab-toggle" id="voiceFabToggle" title="语音速记" aria-label="语音速记">
+    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
   </button>
 
-  <aside class="voice-floating-drawer hidden" id="voiceFloatingDrawer" aria-label="悬浮语音速记入表">
+  <aside class="voice-floating-drawer hidden" id="voiceFloatingDrawer" aria-label="语音速记">
     <div class="vfd-header">
       <div class="vfd-title-wrap">
-        <strong>语音速记入表</strong>
-        <span class="badge-dot done" id="asrStatusPill">本地离线识别</span>
+        <span class="vfd-status-dot done" id="asrStatusPill" title="本地离线语音已就绪"></span>
+        <strong>语音速记</strong>
       </div>
       <div class="vfd-header-right">
         <select id="voiceDefaultPeriod" class="vfd-period-select" title="默认节次">
           <option value="early:0">早自习</option>
-          <option value="am:1">上午第1节</option>
-          <option value="am:2">上午第2节</option>
-          <option value="am:3">上午第3节</option>
-          <option value="am:4">上午第4节</option>
-          <option value="pm:5">下午第5节（下午1）</option>
-          <option value="pm:6">下午第6节（下午2）</option>
-          <option value="pm:7">下午第7节（下午3）</option>
+          <option value="am:1">上午1</option>
+          <option value="am:2">上午2</option>
+          <option value="am:3">上午3</option>
+          <option value="am:4">上午4</option>
+          <option value="pm:5">下午5</option>
+          <option value="pm:6">下午6</option>
+          <option value="pm:7">下午7</option>
         </select>
-        <button type="button" class="icon-btn" id="btnCloseVoiceDrawer" title="收起" aria-label="收起">✕</button>
+        <button type="button" class="icon-btn vfd-close-btn" id="btnCloseVoiceDrawer" title="收起" aria-label="收起">✕</button>
       </div>
     </div>
 
     <div class="vfd-body">
-      <p class="vfd-hint" id="voiceTargetHint">点下方输入框用<strong>手机键盘话筒</strong>或电脑 <strong>Win+H</strong> 说话（说完自动解析），也可直接点“本地语音说话”；支持直接说“一班/1班”</p>
+      <p class="vfd-hint" id="voiceTargetHint">点输入框用键盘话筒说话，或点下方话筒</p>
       <textarea
         id="voiceInput"
-        rows="3"
-        placeholder="例如：“一班认真听写”&#10;“三班换成罗予成老师”&#10;“五班第6组倒数第1位睡觉”"
+        rows="2"
+        placeholder="例：一班认真听写；三班换罗予成"
       ></textarea>
       <div class="mic-meter-bar hidden" id="micMeterBar">
         <span class="mic-meter-dot"></span>
-        <span class="mic-meter-text" id="micMeterText">正在监听麦克风音量...</span>
+        <span class="mic-meter-text" id="micMeterText">监听中...</span>
         <div class="mic-meter-track"><div class="mic-meter-fill" id="micMeterFill"></div></div>
       </div>
-      <div class="voice-actions-row">
-        <div class="voice-btn-group">
-          <button type="button" class="btn-outline btn-sm hidden" id="btnReplayLastAudio" title="回听刚才录下的音频，检查麦克风是否清晰">🔊 回听</button>
-          <button type="button" class="btn-mic-primary" id="btnBrowserMic">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-            <span id="micBtnLabel">本地语音说话</span>
-          </button>
-          <button type="button" class="btn-secondary" id="btnClearVoice">清空</button>
-          <button type="button" class="btn-primary" id="btnParseVoice">智能识别入表</button>
-        </div>
+      <div class="vfd-actions">
+        <button type="button" class="btn-mic-primary vfd-btn" id="btnBrowserMic">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          <span id="micBtnLabel">说话</span>
+        </button>
+        <button type="button" class="btn-outline vfd-btn hidden" id="btnReplayLastAudio" title="回听录音">🔊</button>
+        <button type="button" class="btn-secondary vfd-btn" id="btnClearVoice">清空</button>
+        <button type="button" class="btn-primary vfd-btn" id="btnParseVoice">识别</button>
       </div>
       <div class="mic-https-tip hidden" id="micHttpsTip"></div>
 
       <!-- Live Voice Parse Preview Area -->
       <div class="voice-preview hidden" id="voicePreviewArea">
         <div class="voice-preview-head">
-          <span id="voicePreviewTitle">已识别 0 条巡堂记录（可点击修改后保存）</span>
+          <span id="voicePreviewTitle">已识别 0 条</span>
         </div>
         <div class="voice-preview-list" id="voicePreviewList"></div>
         <div class="voice-preview-foot">
-          <button type="button" class="btn-secondary" id="btnCancelVoicePreview">取消</button>
-          <button type="button" class="btn-primary" id="btnCommitVoice">确认写入今日巡堂表</button>
+          <button type="button" class="btn-secondary vfd-btn" id="btnCancelVoicePreview">取消</button>
+          <button type="button" class="btn-primary vfd-btn" id="btnCommitVoice">确认写入</button>
         </div>
       </div>
     </div>

@@ -514,8 +514,11 @@
       $('#schoolTitle').textContent = `${state.settings.schoolName} · 课堂巡查协作平台`;
 
       if (state.asr && !state.asr.modelExists) {
-        $('#asrStatusPill').textContent = '语音模型未加载';
-        $('#asrStatusPill').classList.remove('done');
+        const dot = $('#asrStatusPill');
+        if (dot) {
+          dot.title = '本地离线语音模型尚未加载（可用手机键盘话筒或 Win+H）';
+          dot.classList.remove('done');
+        }
       }
 
       const cp = boot.currentPeriod;
@@ -1037,9 +1040,9 @@
     const grade = resolveVoiceDefaultGrade(defaultSlot);
     const pLabel = periodLabelFromSlot(defaultSlot, Number(defaultPeriodNum));
     if (grade) {
-      hint.innerHTML = `当前默认：<strong>【${escapeHtml(grade)} · ${escapeHtml(pLabel)}】</strong>，直接说“一班/1班”即可（如“一班认真听写”“三班换成罗予成老师”“四班留空”）；手机请点输入框按键盘话筒。`;
+      hint.innerHTML = `默认 <strong>${escapeHtml(grade)}·${escapeHtml(pLabel)}</strong>，直接说“一班/1班”即可`;
     } else {
-      hint.innerHTML = `当前默认节次：<strong>${escapeHtml(pLabel)}</strong>。请先选好年级或直接报完整班号（如 2503 班）；手机请点输入框按键盘话筒，说完自动解析。`;
+      hint.innerHTML = `默认 <strong>${escapeHtml(pLabel)}</strong>，请先选年级或报完整班号`;
     }
   }
 
@@ -1049,7 +1052,6 @@
     const btn = $('#btnBrowserMic');
     const label = $('#micBtnLabel');
     const fab = $('#voiceFabToggle');
-    const fabLabel = $('#voiceFabLabel');
     const meterBar = $('#micMeterBar');
     const meterFill = $('#micMeterFill');
     const meterText = $('#micMeterText');
@@ -1059,8 +1061,7 @@
       btn.classList.remove('recording');
       fab?.classList.remove('recording');
       meterBar.classList.add('hidden');
-      label.textContent = '离线识别中...';
-      if (fabLabel) fabLabel.textContent = '识别中...';
+      label.textContent = '识别中';
       btn.disabled = true;
       try {
         const { blob } = await state.patrolRecorder.stop();
@@ -1075,21 +1076,20 @@
         fd.append('audio', blob, 'patrol.wav');
         const res = await api('/api/asr', { method: 'POST', body: fd });
         if (res.tooQuiet) {
-          toast('麦克风几乎没收到声音，请点【🔊 回听】检查麦克风，或直接点输入框按手机键盘话筒/Win+H 说话', 'error');
+          toast('麦克风几乎没收到声音，请点【🔊】检查，或用手机键盘话筒说话', 'error');
         } else if (res.text) {
           const ta = $('#voiceInput');
           ta.value = ta.value ? `${ta.value}\n${res.text}` : res.text;
           toast(`识别完成（${res.elapsedMs}ms）：${res.text}`, 'success');
           await runVoiceParse();
         } else {
-          toast('没有听清说话内容，可点【🔊 回听】确认麦克风或靠近再说一次', 'error');
+          toast('没有听清说话内容，可点【🔊】确认麦克风或靠近再说一次', 'error');
         }
       } catch (err) {
         toast(err.message, 'error');
       } finally {
         btn.disabled = false;
-        label.textContent = '本地语音说话';
-        if (fabLabel) fabLabel.textContent = '语音录入';
+        label.textContent = '说话';
       }
       return;
     }
@@ -1099,13 +1099,10 @@
       $('#micHttpsTip').classList.add('hidden');
       const rec = new WavRecorder();
       await rec.start((sec, level) => {
-        label.textContent = `录音中 ${sec}s · 点击结束`;
-        if (fabLabel) fabLabel.textContent = `录音 ${sec}s`;
+        label.textContent = `${sec}s·停`;
         meterBar.classList.remove('hidden');
         meterFill.style.width = `${Math.max(4, level)}%`;
-        meterText.textContent = level > 8
-          ? `已检测到人声（${sec}s）— 说完点“点击结束”`
-          : `正在监听麦克风（${sec}s，请靠近话筒清晰说话）`;
+        meterText.textContent = level > 8 ? `收音正常 ${sec}s` : `请靠近说话 ${sec}s`;
       });
       state.patrolRecorder = rec;
       btn.classList.add('recording');
@@ -1113,7 +1110,6 @@
     } catch (err) {
       meterBar.classList.add('hidden');
       fab?.classList.remove('recording');
-      if (fabLabel) fabLabel.textContent = '语音录入';
       if (err.code === 'NO_MEDIA_DEVICES' || !window.isSecureContext) {
         showMicSecurityTip();
       } else {

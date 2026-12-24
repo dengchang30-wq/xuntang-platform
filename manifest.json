@@ -1,7 +1,7 @@
 {
-  "version": "1.0.14",
-  "notes": "1. 扫码与局域网直连改为无风险提示 HTTP 地址（彻底消除浏览器红色危险警告）；2. 语音录入改为右侧悬浮开关与抽屉，下滑表格随时语音速记；3. 修复首次下载离线语音包阻塞网页启动及更新重启端口漂移；4. 优化反馈模板自动去掉老师科目括号、Excel 长内容自动加高行距、支持语音直接报等第（A/B/留空）。",
-  "updatedAt": "2026-12-24T13:16:10.616Z",
+  "version": "1.0.15",
+  "notes": "右侧语音悬浮开关改为纯圆形图标（无文字），语音抽屉瘦身为手机竖屏半宽（不遮挡左侧班级列表），去掉多余角标文字。",
+  "updatedAt": "2026-12-24T14:10:34.490Z",
   "files": [
     {
       "path": "package.json",
@@ -10,18 +10,18 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "b25a1f21734a4f5b58da1eff681928c49be18c60ff13a85feee6ee552eec958e",
-      "size": 115074
+      "sha256": "d4c38424c3ae906ae10f1bf940d8ca82955ac0ec56cd8ad5b6b32dfb7b35d5ad",
+      "size": 114441
     },
     {
       "path": "public/index.html",
-      "sha256": "6060f017a02464af7d10ba3a0499ada6dc74cb8dd645260c5dcc57b08fd245da",
-      "size": 39556
+      "sha256": "8217f3c6952da9961e8839dfc316f496ce75f3ac15af51b57964b73aa03d60d8",
+      "size": 38998
     },
     {
       "path": "public/styles.css",
-      "sha256": "22ad6714f9279d27e11662759bd7bcb9f0dd13353f3e4577c2e493a130bd891f",
-      "size": 41605
+      "sha256": "1c405e7530b30cd43163e1ff3fd1456bda582a218bdde61db430ed40dd4a7e9a",
+      "size": 42363
     },
     {
       "path": "src/asr.js",
