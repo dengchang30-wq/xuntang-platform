@@ -1574,14 +1574,6 @@
     });
 
     // Voice quick-log
-    $('#voiceQuickChips').addEventListener('click', e => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      const ta = $('#voiceInput');
-      const insert = chip.dataset.insert;
-      ta.value = ta.value ? `${ta.value}${insert}` : insert;
-      ta.focus();
-    });
     $('#btnParseVoice').addEventListener('click', runVoiceParse);
     $('#btnClearVoice').addEventListener('click', () => {
       $('#voiceInput').value = '';

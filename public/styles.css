@@ -494,7 +494,7 @@ input:focus, select:focus, textarea:focus {
 .voice-actions-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 12px;
   margin-top: 10px;
   flex-wrap: wrap;

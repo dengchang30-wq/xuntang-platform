@@ -1,7 +1,7 @@
 {
-  "version": "1.0.8",
-  "notes": "按需出表：每天只查3次课，未选节次不显示空白表，选哪一节课才展开对应节次的登记表格，并新增今日已选查课(X/3)总览条与一键取消",
-  "updatedAt": "2026-12-24T07:59:54.749Z",
+  "version": "1.0.9",
+  "notes": "精简语音速记区：移除文本框下方“语音换课/认真听讲/认真听写”等快捷小按钮",
+  "updatedAt": "2026-12-24T08:05:13.456Z",
   "files": [
     {
       "path": "package.json",
@@ -10,18 +10,18 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "3299a1f3a737ddf9513604dbcb7a6042e383c74a10eefec91bcc05eda8e61a20",
-      "size": 93748
+      "sha256": "2c1ce0ea73e00f547590c2d7b7bdf132c5485048bee5db6fa74d08773cf0543d",
+      "size": 93454
     },
     {
       "path": "public/index.html",
-      "sha256": "da8b0c70b179646fc2d437a2cf4f90c36f0acc1f18c550ec3e9105f78e4c9901",
-      "size": 38704
+      "sha256": "f36ffcf69458768ebe6ec84c8bac146d175c5ce01db01c0cfff743edad33db68",
+      "size": 37861
     },
     {
       "path": "public/styles.css",
-      "sha256": "34acd36537eaff97b8bd370c8a1250d169c316922a0bec2f8551777c2085e08c",
-      "size": 38676
+      "sha256": "e130eae7fbd06a7bd4aee5c44d3f9dd78a5d4c7f403036bd079eea98731f914e",
+      "size": 38671
     },
     {
       "path": "src/asr.js",
