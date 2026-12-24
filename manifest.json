@@ -1,7 +1,7 @@
 {
-  "version": "1.0.16",
-  "notes": "砍掉语音抽屉右上角选节次下拉框，语音速记前后端均严格锁定只能填写已选择的当堂课，不会误写或自动打开未选节次。",
-  "updatedAt": "2026-12-24T14:24:15.061Z",
+  "version": "1.0.17",
+  "notes": "1. 禁止表扬/睡觉/违纪登记后表格栏变色（表格与导出图片统一纯净底色）；2. 班级登记卡片去掉“巡查分类”改为按填写内容自动归入模板一/二；3. 班级登记卡片内置“清空登记”按钮一键撤销误填。",
+  "updatedAt": "2026-12-24T14:30:37.632Z",
   "files": [
     {
       "path": "package.json",
@@ -10,18 +10,18 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "7aab560a9d4a73af79c9f596067089bb92125e5dfbfff723cdcb37bf55957ec9",
-      "size": 114737
+      "sha256": "1891a898ad47d0b42199584ab3210a5c04c5cd91ac6fe6a6bfc261bdc88a2e4e",
+      "size": 113851
     },
     {
       "path": "public/index.html",
-      "sha256": "882728f607d84b91a27985e7dc447111e8185c079a57c18188e58919c521838a",
-      "size": 38503
+      "sha256": "d0b5aa05eb9c463f261730067d3d6d054da909a3529db942eb2f20d41f830ebd",
+      "size": 36161
     },
     {
       "path": "public/styles.css",
-      "sha256": "1c405e7530b30cd43163e1ff3fd1456bda582a218bdde61db430ed40dd4a7e9a",
-      "size": 42363
+      "sha256": "bf175b4e69970736eb4248670b737f2add3bb8334718ec057b58de88e4b2a57f",
+      "size": 41658
     },
     {
       "path": "src/asr.js",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "5a93152861a7d57e9e815044f4e0cac540b93f7634d131118dee6243b5f61ae4",
-      "size": 37807
+      "sha256": "9ea8c158887d96a344105a504ec98d325fb139642a770ce23f1d3874ca48aa7f",
+      "size": 38538
     },
     {
       "path": "src/teacherMatcher.js",

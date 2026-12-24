@@ -23,7 +23,7 @@ const {
   slotKeyFromSlotAndPeriod
 } = require('./constants');
 const { parseTimetableExcel, resolveLessonForWeek } = require('./timetableParser');
-const { parseVoiceText, correctPatrolTranscript } = require('./voiceParser');
+const { parseVoiceText, correctPatrolTranscript, classifyAndBuildContent } = require('./voiceParser');
 const { matchSchoolTeacher } = require('./teacherMatcher');
 const { generateFeedbackReports } = require('./feedbackGenerator');
 const { exportPatrolExcelBuffer, exportWeekExcelBuffer, exportTermExcelBuffer } = require('./excelExporter');
@@ -510,18 +510,39 @@ app.post('/api/patrol/:date/entry', (req, res) => {
     if (check.addedToRoster) {
       broadcast({ type: 'settings_updated', settings: check.settings, schoolTeachers: check.schoolTeachers });
     }
+    const rawContent = String(body.content || '').trim();
+    let finalCategory = body.category;
+    let finalSleepCount = Number(body.sleepCount || 0);
+    let finalSeatLocation = body.seatLocation || '';
+    let finalIssueDetail = body.issueDetail || '';
+
+    if (!finalCategory || finalCategory === 'auto') {
+      if (!rawContent) {
+        finalCategory = 'normal';
+        finalSleepCount = 0;
+        finalSeatLocation = '';
+        finalIssueDetail = '';
+      } else {
+        const auto = classifyAndBuildContent(rawContent);
+        finalCategory = auto.category;
+        finalSleepCount = auto.sleepCount;
+        finalSeatLocation = auto.seatLocation;
+        finalIssueDetail = auto.issueDetail || rawContent;
+      }
+    }
+
     const saved = db.upsertPatrolEntry({
       date: dateStr,
       classCode: body.classCode,
       slot: body.slot,
       periodNum: body.slot === 'early' ? 0 : Number(body.periodNum || 1),
       teacher: check.teacher,
-      content: body.content || '',
+      content: rawContent,
       rating: body.rating !== undefined && body.rating !== null ? String(body.rating) : undefined,
-      category: body.category || 'normal',
-      sleepCount: Number(body.sleepCount || 0),
-      seatLocation: body.seatLocation || '',
-      issueDetail: body.issueDetail || '',
+      category: finalCategory || 'normal',
+      sleepCount: finalSleepCount,
+      seatLocation: finalSeatLocation,
+      issueDetail: finalIssueDetail,
       recorder: body.recorder || ''
     });
 

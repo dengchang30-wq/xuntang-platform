@@ -431,45 +431,8 @@
         </div>
 
         <div class="form-field">
-          <label>巡查分类</label>
-          <div class="category-pills" id="efCategoryPills">
-            <button type="button" class="cat-pill active" data-cat="normal">正常/备注 (A)</button>
-            <button type="button" class="cat-pill cat-praise" data-cat="praise">表扬 (A)</button>
-            <button type="button" class="cat-pill cat-sleep" data-cat="sleep">上课睡觉 (B)</button>
-            <button type="button" class="cat-pill cat-other" data-cat="other">违纪问题 (B)</button>
-          </div>
-        </div>
-
-        <div class="form-row-2 hidden" id="efSleepRow">
-          <div class="form-field">
-            <label for="efSleepCount">睡觉人数</label>
-            <input type="number" id="efSleepCount" min="1" max="20" value="1" />
-          </div>
-          <div class="form-field">
-            <label for="efSeatLocation">座位位置</label>
-            <input type="text" id="efSeatLocation" placeholder="如：第 6 组倒数第 1 位" />
-          </div>
-        </div>
-
-        <div class="form-field hidden" id="efOtherSeatRow">
-          <label for="efOtherSeat">座位位置（可选）</label>
-          <input type="text" id="efOtherSeat" placeholder="如：第 2 组倒数第 1 位" />
-        </div>
-
-        <div class="form-field">
-          <label for="efContent">课堂情况记载（支持快捷点选或语音输入）</label>
-          <div class="quick-chips modal-chips" id="efQuickChips">
-            <button type="button" class="chip" data-text="认真听讲" data-cat="praise">认真听讲</button>
-            <button type="button" class="chip" data-text="认真听写" data-cat="praise">认真听写</button>
-            <button type="button" class="chip" data-text="认真默写" data-cat="praise">认真默写</button>
-            <button type="button" class="chip" data-text="认真做题" data-cat="praise">认真做题</button>
-            <button type="button" class="chip" data-text="大声诵读" data-cat="praise">大声诵读</button>
-            <button type="button" class="chip chip-warn" data-text="1名学生弄排球" data-cat="other">弄排球</button>
-            <button type="button" class="chip chip-warn" data-text="1名学生玩电子手表" data-cat="other">玩电子手表</button>
-            <button type="button" class="chip chip-warn" data-text="同学讲话" data-cat="other">同学讲话</button>
-            <button type="button" class="chip chip-warn" data-text="吃东西" data-cat="other">吃东西</button>
-          </div>
-          <textarea id="efContent" rows="2" placeholder="正常上课可留空，或填写具体表扬/问题情况"></textarea>
+          <label for="efContent">课堂情况记载（正常上课可留空，填写内容将自动归入对应反馈模板）</label>
+          <textarea id="efContent" rows="2" placeholder="如：认真听写 / 1名学生睡觉（第6组倒数第1位）/ 1名学生弄排球（第2组倒数第1位）"></textarea>
         </div>
 
         <div class="form-row-2">
@@ -489,7 +452,7 @@
 
         <div class="modal-footer">
           <div class="modal-footer-left">
-            <button type="button" class="btn-danger-text" id="btnDeleteEntry">清空此格</button>
+            <button type="button" class="btn-danger-text" id="btnDeleteEntry">清空登记</button>
           </div>
           <div class="modal-footer-right">
             <button type="button" class="btn-secondary" id="btnCancelEntry">取消</button>

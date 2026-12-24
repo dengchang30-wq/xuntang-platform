@@ -807,12 +807,10 @@
 
       const teacherCellHtml = (clsCode, slot, e) => {
         const subTag = Number(e.is_substitute) === 1 ? '<span class="sub-tag" title="已换课/代课">调</span>' : '';
-        const catCls = e.category === 'praise' ? 'cat-praise' : e.category === 'sleep' ? 'cat-sleep' : e.category === 'other' ? 'cat-other' : '';
-        return `<td class="teacher-cell ${catCls}" data-class="${clsCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher || '')}" title="点击修改换课/代课教师">${escapeHtml(e.teacher)}${subTag}</td>`;
+        return `<td class="teacher-cell" data-class="${clsCode}" data-slot="${slot}" data-period="${e.period_num || 0}" data-teacher="${escapeHtml(e.teacher || '')}" title="点击修改换课/代课教师">${escapeHtml(e.teacher)}${subTag}</td>`;
       };
 
-      const catCls = e => e.category === 'praise' ? 'cat-praise' : e.category === 'sleep' ? 'cat-sleep' : e.category === 'other' ? 'cat-other' : '';
-      const ratingHtml = r => r ? `<span class="rating-badge rating-${escapeHtml(r)}">${escapeHtml(r)}</span>` : '';
+      const ratingHtml = r => r ? `<span class="rating-badge">${escapeHtml(r)}</span>` : '';
 
       // Build ONLY headers & cells for selected activeSlots!
       const topHeaderHtml = activeSlots.map(s => {
@@ -834,15 +832,15 @@
           if (s.slot === 'early') {
             return `
               ${teacherCellHtml(cls.classCode, 'early', e)}
-              <td class="slot-cell cell-content ${catCls(e)}" data-class="${cls.classCode}" data-slot="early">${escapeHtml(e.content)}</td>
-              <td class="slot-cell ${catCls(e)}" data-class="${cls.classCode}" data-slot="early">${ratingHtml(e.rating)}</td>
+              <td class="slot-cell cell-content" data-class="${cls.classCode}" data-slot="early">${escapeHtml(e.content)}</td>
+              <td class="slot-cell" data-class="${cls.classCode}" data-slot="early">${ratingHtml(e.rating)}</td>
             `;
           }
           return `
-            <td class="slot-cell ${catCls(e)}" data-class="${cls.classCode}" data-slot="${s.slot}">${e.period_num || s.periodNum || ''}</td>
+            <td class="slot-cell" data-class="${cls.classCode}" data-slot="${s.slot}">${e.period_num || s.periodNum || ''}</td>
             ${teacherCellHtml(cls.classCode, s.slot, e)}
-            <td class="slot-cell cell-content ${catCls(e)}" data-class="${cls.classCode}" data-slot="${s.slot}">${escapeHtml(e.content)}</td>
-            <td class="slot-cell ${catCls(e)}" data-class="${cls.classCode}" data-slot="${s.slot}">${ratingHtml(e.rating)}</td>
+            <td class="slot-cell cell-content" data-class="${cls.classCode}" data-slot="${s.slot}">${escapeHtml(e.content)}</td>
+            <td class="slot-cell" data-class="${cls.classCode}" data-slot="${s.slot}">${ratingHtml(e.rating)}</td>
           `;
         }).join('');
 
@@ -956,9 +954,8 @@
         return `<div class="chat-empty" style="padding:20px 0">暂无问题或表扬记录（未登记问题的班级在选中节次后已自动标记为 A）</div>`;
       }
       return `<div class="mobile-patrol-list" style="margin-top:8px">${flagged.map(e => {
-        const catCls = e.category === 'praise' ? 'cat-praise' : e.category === 'sleep' ? 'cat-sleep' : e.category === 'other' ? 'cat-other' : '';
         return `
-          <div class="m-patrol-card ${catCls}" data-class="${e.class_code}" data-slot="${e.slot}">
+          <div class="m-patrol-card" data-class="${e.class_code}" data-slot="${e.slot}">
             <div class="m-patrol-main">
               <div class="m-patrol-head">
                 <span class="m-class-code">${e.class_code}班</span>
@@ -967,7 +964,7 @@
               </div>
               <div class="m-content">${escapeHtml(e.content || '正常上课')}${e.recorder ? ` · 记:${escapeHtml(e.recorder)}` : ''}</div>
             </div>
-            <div>${e.rating ? `<span class="rating-badge rating-${escapeHtml(e.rating)}">${escapeHtml(e.rating)}</span>` : ''}</div>
+            <div>${e.rating ? `<span class="rating-badge">${escapeHtml(e.rating)}</span>` : ''}</div>
           </div>
         `;
       }).join('')}</div>`;
@@ -979,10 +976,9 @@
 
     return `<div class="mobile-patrol-list" style="margin-top:8px">${classes.map(cls => {
       const e = entryMap.get(`${cls.classCode}:${slot}`) || {};
-      const catCls = e.category === 'praise' ? 'cat-praise' : e.category === 'sleep' ? 'cat-sleep' : e.category === 'other' ? 'cat-other' : '';
       const pText = slot === 'early' ? '早自习' : (e.period_num ? `第${e.period_num}节` : activeSlot.label);
       return `
-        <div class="m-patrol-card ${catCls}" data-class="${cls.classCode}" data-slot="${slot}">
+        <div class="m-patrol-card" data-class="${cls.classCode}" data-slot="${slot}">
           <div class="m-patrol-main">
             <div class="m-patrol-head">
               <span class="m-class-code">${cls.classCode}班</span>
@@ -993,7 +989,7 @@
             </div>
             ${e.content ? `<div class="m-content">${escapeHtml(e.content)}</div>` : ''}
           </div>
-          <div>${e.rating ? `<span class="rating-badge rating-${escapeHtml(e.rating)}">${escapeHtml(e.rating)}</span>` : '<span style="color:#94a3b8;font-size:16px">›</span>'}</div>
+          <div>${e.rating ? `<span class="rating-badge">${escapeHtml(e.rating)}</span>` : '<span style="color:#94a3b8;font-size:16px">›</span>'}</div>
         </div>
       `;
     }).join('')}</div>`;
@@ -1418,17 +1414,14 @@
     $('#efSlot').value = slot;
     updatePeriodOptionsForSlot(slot, preset.periodNum || existing?.period_num || defaultPeriodForSlot);
 
-    const cat = existing?.category || preset.category || 'normal';
-    setEntryModalCategory(cat, false);
-
     $('#efTeacher').value = preset.teacher ?? existing?.teacher ?? '';
     $('#efContent').value = existing?.content || '';
-    $('#efRating').value = existing
+    const initRating = existing
       ? (existing.rating === 'A' || existing.rating === 'B' ? existing.rating : '')
-      : (cat === 'sleep' || cat === 'other' ? 'B' : 'A');
-    $('#efSleepCount').value = existing?.sleep_count || 1;
-    $('#efSeatLocation').value = existing?.seat_location || '';
-    $('#efOtherSeat').value = existing?.seat_location || '';
+      : 'A';
+    $('#efRating').value = initRating;
+    state.entryInitialRating = initRating;
+    state.entryRatingManual = false;
     $('#efRecorder').value = state.currentUser;
     $('#efLessonHint').textContent = '';
 
@@ -1453,17 +1446,6 @@
     } else {
       sel.innerHTML = [5, 6, 7].map(n => `<option value="${n}">第 ${n} 节（下午${n - 4}）</option>`).join('');
       sel.value = (selectedNum >= 5 && selectedNum <= 7) ? String(selectedNum) : '6';
-    }
-  }
-
-  function setEntryModalCategory(cat, autoAdjustRating = true) {
-    $$('#efCategoryPills .cat-pill').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.cat === cat);
-    });
-    $('#efSleepRow').classList.toggle('hidden', cat !== 'sleep');
-    $('#efOtherSeatRow').classList.toggle('hidden', cat !== 'other');
-    if (autoAdjustRating) {
-      $('#efRating').value = (cat === 'sleep' || cat === 'other') ? 'B' : 'A';
     }
   }
 
@@ -1495,25 +1477,7 @@
     const classCode = $('#efClassCode').value;
     const slot = $('#efSlot').value;
     const periodNum = slot === 'early' ? 0 : Number($('#efPeriodNum').value);
-    const activeCatBtn = $('#efCategoryPills .cat-pill.active');
-    const category = activeCatBtn ? activeCatBtn.dataset.cat : 'normal';
-    const sleepCount = category === 'sleep' ? Math.max(1, Number($('#efSleepCount').value || 1)) : 0;
-    const seatLocation = category === 'sleep'
-      ? $('#efSeatLocation').value.trim()
-      : category === 'other'
-        ? $('#efOtherSeat').value.trim()
-        : '';
-
-    let content = $('#efContent').value.trim();
-    let issueDetail = content;
-
-    if (category === 'sleep' && !content) {
-      content = seatLocation ? `${sleepCount}名学生睡觉（${seatLocation}）` : `${sleepCount}名学生睡觉`;
-      issueDetail = `${sleepCount} 名学生睡觉`;
-    } else if (category === 'other' && seatLocation && content && !content.includes(seatLocation)) {
-      issueDetail = content;
-      content = `${content}（${seatLocation}）`;
-    }
+    const content = $('#efContent').value.trim();
 
     const submitEntry = async (allowAddNewTeacher = false) => {
       try {
@@ -1526,10 +1490,7 @@
             teacher: $('#efTeacher').value.trim(),
             content,
             rating: $('#efRating').value,
-            category,
-            sleepCount,
-            seatLocation,
-            issueDetail,
+            category: 'auto',
             recorder: state.currentUser,
             allowAddNewTeacher
           }
@@ -1950,29 +1911,60 @@
     });
     $('#efPeriodNum').addEventListener('change', autoLookupTeacherForModal);
     $('#btnLookupTeacher').addEventListener('click', autoLookupTeacherForModal);
-    $('#efCategoryPills').addEventListener('click', e => {
-      const btn = e.target.closest('.cat-pill');
-      if (btn) setEntryModalCategory(btn.dataset.cat, true);
+    $('#efRating').addEventListener('change', () => {
+      state.entryRatingManual = true;
     });
-    $('#efQuickChips').addEventListener('click', e => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      setEntryModalCategory(chip.dataset.cat, true);
-      $('#efContent').value = chip.dataset.text;
+    $('#efContent').addEventListener('input', () => {
+      if (state.entryRatingManual) return;
+      const val = $('#efContent').value.trim();
+      const violationRe = /睡觉|打瞌睡|趴睡|玩手机|看手机|电子手表|电话手表|玩手表|耳机|排球|篮球|足球|玩球|弄球|玩具|打闹|讲话|说话|聊天|吵闹|喧哗|乱走|违纪|违规|走神|不听讲|看课外书|看小说|吃零食|吃东西|迟到|早退|旷课|玩|弄|吃|吵|闹|趴着/;
+      if (val && violationRe.test(val)) {
+        $('#efRating').value = 'B';
+      } else if (!val) {
+        $('#efRating').value = state.entryInitialRating === 'B' ? 'A' : state.entryInitialRating;
+      }
     });
     $('#entryForm').addEventListener('submit', saveEntryModal);
 
     $('#btnDeleteEntry').addEventListener('click', async () => {
+      if (!ensureUserSelected()) return;
       const classCode = $('#efClassCode').value;
       const slot = $('#efSlot').value;
+      const periodNum = slot === 'early' ? 0 : Number($('#efPeriodNum').value);
+      const existing = state.entries.find(e => e.class_code === classCode && e.slot === slot);
+      const cls = state.settings.classes.find(c => c.classCode === classCode);
+      // Infer clean default rating for this session (blank if majority of other clean rows are blank, else 'A')
+      let cleanRating = 'A';
+      if (cls) {
+        const gradeCodes = new Set(state.settings.classes.filter(c => c.grade === cls.grade).map(c => c.classCode));
+        const peers = state.entries.filter(e => gradeCodes.has(e.class_code) && e.slot === slot && e.class_code !== classCode && !(e.content || '').trim());
+        const blankPeers = peers.filter(e => !e.rating).length;
+        if (peers.length > 0 && blankPeers > peers.length / 2) cleanRating = '';
+      }
+      // If content was already empty, also allow clearing rating to blank
+      const alreadyEmptyContent = !(existing?.content || '').trim() && !$('#efContent').value.trim();
+      const targetRating = alreadyEmptyContent ? '' : cleanRating;
+
       try {
         const res = await api(`/api/patrol/${state.currentDate}/entry`, {
-          method: 'DELETE',
-          body: { classCode, slot, recorder: state.currentUser }
+          method: 'POST',
+          body: {
+            classCode,
+            slot,
+            periodNum,
+            teacher: $('#efTeacher').value.trim() || existing?.teacher || '',
+            content: '',
+            rating: targetRating,
+            category: 'normal',
+            sleepCount: 0,
+            seatLocation: '',
+            issueDetail: '',
+            recorder: state.currentUser
+          }
         });
         $('#entryModal').classList.add('hidden');
         applyDayPayload(res);
-        toast('已清空该格记录');
+        toast(`已清空 ${classCode} 班登记内容`, 'success');
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -2495,12 +2487,8 @@
           for (let ci = 1; ci < sec.cols.length; ci++) {
             const c = sec.cols[ci];
             const e = entryMap.get(`${cls.classCode}:${c.slot}`) || {};
-            const cellBg = e.category === 'praise' ? '#f0fdf4'
-              : e.category === 'sleep' ? '#fef2f2'
-              : e.category === 'other' ? '#fffbeb'
-              : baseBg;
 
-            ctx.fillStyle = cellBg;
+            ctx.fillStyle = baseBg;
             ctx.fillRect(colX[ci], cursorY, c.w, h);
             drawCellBorder(colX[ci], cursorY, c.w, h);
 
@@ -2512,16 +2500,13 @@
             } else if (c.key.endsWith(':teacher')) {
               const tName = e.teacher || '';
               const subSuffix = Number(e.is_substitute) === 1 && tName ? ' [调]' : '';
-              ctx.fillStyle = subSuffix ? '#b45309' : '#0f172a';
+              ctx.fillStyle = '#0f172a';
               ctx.font = `${subSuffix ? '600' : '400'} 13px ${FONT_FAMILY}`;
               ctx.textAlign = 'center';
               ctx.fillText(`${tName}${subSuffix}`, colX[ci] + c.w / 2, cursorY + h / 2);
             } else if (c.key.endsWith(':content')) {
               const lines = cellLines[c.slot] || [''];
-              ctx.fillStyle = e.category === 'sleep' ? '#b91c1c'
-                : e.category === 'praise' ? '#15803d'
-                : e.category === 'other' ? '#b45309'
-                : '#1e293b';
+              ctx.fillStyle = '#1e293b';
               ctx.font = `13px ${FONT_FAMILY}`;
               ctx.textAlign = 'left';
               const textBlockH = lines.length * lineH;
@@ -2532,7 +2517,7 @@
             } else if (c.key.endsWith(':rating')) {
               const r = e.rating || '';
               if (r) {
-                ctx.fillStyle = r === 'A' ? '#15803d' : '#b91c1c';
+                ctx.fillStyle = '#0f172a';
                 ctx.font = `700 13.5px ${FONT_FAMILY}`;
                 ctx.textAlign = 'center';
                 ctx.fillText(r, colX[ci] + c.w / 2, cursorY + h / 2);

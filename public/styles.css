@@ -796,23 +796,6 @@ input:focus, select:focus, textarea:focus {
   word-break: break-word;
 }
 
-.slot-cell.cat-praise {
-  background: var(--praise-bg);
-  color: var(--praise);
-}
-
-.slot-cell.cat-sleep {
-  background: var(--sleep-bg);
-  color: var(--sleep);
-  font-weight: 600;
-}
-
-.slot-cell.cat-other {
-  background: var(--other-bg);
-  color: var(--other);
-  font-weight: 500;
-}
-
 .rating-badge {
   display: inline-block;
   min-width: 22px;
@@ -820,18 +803,15 @@ input:focus, select:focus, textarea:focus {
   border-radius: 5px;
   font-weight: 700;
   font-size: 12px;
+  color: var(--ink);
 }
-
-.rating-A { background: var(--praise-bg); color: var(--praise); }
-.rating-B { background: var(--sleep-bg); color: var(--sleep); }
-.rating-C { background: #334155; color: #fff; }
 
 .flash-row {
   animation: rowFlash 1.4s ease;
 }
 
 @keyframes rowFlash {
-  0% { background: #fef08a; }
+  0% { background: #f1f5f9; }
   100% { background: transparent; }
 }
 
@@ -853,10 +833,6 @@ input:focus, select:focus, textarea:focus {
   gap: 10px;
   cursor: pointer;
 }
-
-.m-patrol-card.cat-praise { border-left: 4px solid var(--praise); background: #fbfefc; }
-.m-patrol-card.cat-sleep { border-left: 4px solid var(--sleep); background: #fffafa; }
-.m-patrol-card.cat-other { border-left: 4px solid var(--other); background: #fffdf7; }
 
 .m-patrol-main {
   flex: 1;
