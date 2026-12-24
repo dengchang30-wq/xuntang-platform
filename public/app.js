@@ -1127,7 +1127,7 @@
           <select class="vp-rating">
             <option value="A" ${item.rating === 'A' ? 'selected' : ''}>A</option>
             <option value="B" ${item.rating === 'B' ? 'selected' : ''}>B</option>
-            <option value="C" ${item.rating === 'C' ? 'selected' : ''}>C</option>
+            <option value="" ${!item.rating ? 'selected' : ''}>空白</option>
           </select>
         </div>
       </div>
@@ -1326,7 +1326,9 @@
 
     $('#efTeacher').value = preset.teacher ?? existing?.teacher ?? '';
     $('#efContent').value = existing?.content || '';
-    $('#efRating').value = existing?.rating || (cat === 'sleep' || cat === 'other' ? 'B' : 'A');
+    $('#efRating').value = existing
+      ? (existing.rating === 'A' || existing.rating === 'B' ? existing.rating : '')
+      : (cat === 'sleep' || cat === 'other' ? 'B' : 'A');
     $('#efSleepCount').value = existing?.sleep_count || 1;
     $('#efSeatLocation').value = existing?.seat_location || '';
     $('#efOtherSeat').value = existing?.seat_location || '';

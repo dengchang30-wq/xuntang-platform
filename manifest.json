@@ -1,7 +1,7 @@
 {
-  "version": "1.0.9",
-  "notes": "精简语音速记区：移除文本框下方“语音换课/认真听讲/认真听写”等快捷小按钮",
-  "updatedAt": "2026-12-24T08:05:13.456Z",
+  "version": "1.0.10",
+  "notes": "等第改为仅保留 A / B / 空白（移除 C），并修复选择空白保存/换课/刷新后被自动重置回 A 的问题",
+  "updatedAt": "2026-12-24T08:10:37.593Z",
   "files": [
     {
       "path": "package.json",
@@ -10,13 +10,13 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "2c1ce0ea73e00f547590c2d7b7bdf132c5485048bee5db6fa74d08773cf0543d",
-      "size": 93454
+      "sha256": "12ff0f6fc6995320d878e3469d7cb93746c017f1eb740e54bb5f10ec540ae4b2",
+      "size": 93532
     },
     {
       "path": "public/index.html",
-      "sha256": "f36ffcf69458768ebe6ec84c8bac146d175c5ce01db01c0cfff743edad33db68",
-      "size": 37861
+      "sha256": "db960c35214af90e1b56758bd07f8e168750de443947690ff08bc18af77aa7d3",
+      "size": 37818
     },
     {
       "path": "public/styles.css",
@@ -35,8 +35,8 @@
     },
     {
       "path": "src/db.js",
-      "sha256": "fab73c8bd6e3f8fd4f2d8071f5557ea14e8eda28ea5d2c3a1c1f6def1f4d4aa6",
-      "size": 35482
+      "sha256": "327aa3bdf4f4594f265cbeb07b75f181c0c57069675c6f4c3e1ee6112a1d3e17",
+      "size": 35824
     },
     {
       "path": "src/excelExporter.js",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "3bd973874fe1ab3c521855c4e5f9053e1c24e48122e390d8cef34b0d83958407",
-      "size": 30462
+      "sha256": "9b86e3db767f8762eacba68e337124d637b9fcb2d35451277a8eb68a0c9f6c52",
+      "size": 30587
     },
     {
       "path": "src/teacherMatcher.js",

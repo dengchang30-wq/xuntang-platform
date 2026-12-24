@@ -716,7 +716,9 @@ function setGradeSlotAndAutofill(dateStr, { grade, slot, periodNum, actor = '', 
           const periodChanged = slot !== 'early' && Number(cur.period_num) !== pNum;
           const keepSubstitute = !periodChanged && Number(cur.is_substitute) === 1 && cur.teacher;
           const nextTeacher = keepSubstitute ? cur.teacher : (timetableTeacher || cur.teacher);
-          const nextRating = cur.rating || (cur.category === 'sleep' || cur.category === 'other' ? 'B' : 'A');
+          const nextRating = !periodChanged
+            ? (cur.rating !== undefined && cur.rating !== null ? cur.rating : 'A')
+            : (cur.category === 'sleep' || cur.category === 'other' ? 'B' : 'A');
           const nextRecorder = cur.recorder || actor;
           const nextSubFlag = keepSubstitute ? 1 : 0;
 
@@ -814,7 +816,13 @@ function upsertPatrolEntry(entry) {
   }
 
   const nowIso = new Date().toISOString();
-  const finalRating = entry.rating || (entry.category === 'sleep' || entry.category === 'other' ? 'B' : 'A');
+  let finalRating;
+  if (entry.rating !== undefined && entry.rating !== null) {
+    const r = String(entry.rating).trim().toUpperCase();
+    finalRating = (r === 'A' || r === 'B') ? r : '';
+  } else {
+    finalRating = (entry.category === 'sleep' || entry.category === 'other') ? 'B' : 'A';
+  }
 
   runSql(`
     INSERT INTO patrol_entries (
@@ -871,7 +879,7 @@ function updateTeacherQuick(dateStr, { classCode, slot, periodNum, teacher, reco
       periodNum: existing.period_num || periodNum || 0,
       teacher,
       content: existing.content,
-      rating: existing.rating || 'A',
+      rating: existing.rating !== undefined && existing.rating !== null ? existing.rating : 'A',
       category: existing.category || 'normal',
       sleepCount: existing.sleep_count,
       seatLocation: existing.seat_location,
