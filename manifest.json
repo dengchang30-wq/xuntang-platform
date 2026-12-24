@@ -1,0 +1,107 @@
+{
+  "version": "1.0.0",
+  "notes": "首发版本：多学期管理、一键升年级、离线中文语音识别、语音换课本校名单校准、课表单格微调、学期累计总表Excel导出、国内免VPN一键同步",
+  "updatedAt": "2026-12-24T06:50:16.007Z",
+  "files": [
+    {
+      "path": "package.json",
+      "sha256": "06580de46374820bfe690dcf308c1dba5858c8081325fdcae9b5a19dc17dae33",
+      "size": 570
+    },
+    {
+      "path": "public/app.js",
+      "sha256": "97357bbd4db5df9afc8a15c9ef28cf3887adf5cddf16608735e1f8b58a7ff8f7",
+      "size": 85110
+    },
+    {
+      "path": "public/index.html",
+      "sha256": "0b4e13bab5208c9af85c7b66bfb74fc02b6e49e506516feb12d1cf636990bb30",
+      "size": 40886
+    },
+    {
+      "path": "public/styles.css",
+      "sha256": "5f589c42ce89c764f5249c97030f87717f4931cbdc227f03c7dfdb3469cba021",
+      "size": 35651
+    },
+    {
+      "path": "src/asr.js",
+      "sha256": "a0ce23142246a55afdd9b7cbd403d7dac0425fee0cdadf19c8f8781701506b99",
+      "size": 4830
+    },
+    {
+      "path": "src/constants.js",
+      "sha256": "659478c7cf536c6259c0c4856b1ae88bf7f0dc8296f48f14ac055efc979aeee1",
+      "size": 7572
+    },
+    {
+      "path": "src/db.js",
+      "sha256": "7955b517e158c3ac4f06b969f107a6d7aa352751ea202864f72977dd75fdb065",
+      "size": 35444
+    },
+    {
+      "path": "src/excelExporter.js",
+      "sha256": "d54b61e13ae59d0ee3ee47199625a4494132e9a66073419137c467a1da6f3ab5",
+      "size": 11661
+    },
+    {
+      "path": "src/feedbackGenerator.js",
+      "sha256": "7ec9bcbaafb1df72a90f93ebf26eeffa818805b4e15056690af7c2457ed69cc8",
+      "size": 7369
+    },
+    {
+      "path": "src/httpsHelper.js",
+      "sha256": "dc62dc49d6b2cf65b43e4e05008d7643914848231f0240f316b8c49ae288b3cb",
+      "size": 1694
+    },
+    {
+      "path": "src/server.js",
+      "sha256": "fae9aa03eec5f07609690635b8348b00e2dd2f47ebd7382abfb3b88e6e3f3fe7",
+      "size": 30219
+    },
+    {
+      "path": "src/teacherMatcher.js",
+      "sha256": "5ceca2789d49fbe0a04d324fef8d7f13f6e49743974ca5a007e1986198eaee72",
+      "size": 6777
+    },
+    {
+      "path": "src/timetableParser.js",
+      "sha256": "eafebc95fc9bbf3dd7e0bf9cc81559ef6eb836ee9341b205475d3d9958c8768c",
+      "size": 10121
+    },
+    {
+      "path": "src/updater.js",
+      "sha256": "dcec30433643a6436e3e6a6dfcbc0fe7402554d8eab262bfed57b2d77a13daa8",
+      "size": 8646
+    },
+    {
+      "path": "src/voiceParser.js",
+      "sha256": "024ba641d298543ba31910fd232e0f6158784b9833621b871afad6e9dfbe47dc",
+      "size": 16221
+    },
+    {
+      "path": "start.js",
+      "sha256": "f6cc453e098d72b8e4ad495162fe69f40058dd1f8e7118bc2907fdd8b5c6674e",
+      "size": 1923
+    },
+    {
+      "path": "一键同步更新.bat",
+      "sha256": "867d1450bfa3f5e8d78f2e04a505c2a3ab8fa46c4f14b8c2ed748daa5ee97c78",
+      "size": 77
+    },
+    {
+      "path": "一键开放局域网端口.bat",
+      "sha256": "4230f7d406144211ef24b4923bf0e73181f7479a16a1249fd698cf953d41e8b7",
+      "size": 631
+    },
+    {
+      "path": "使用说明.md",
+      "sha256": "c1515977f9866a10db8daa3fc0045c492afb57a2b74d79a110b0d5daee4a5e7d",
+      "size": 4189
+    },
+    {
+      "path": "启动巡堂平台.bat",
+      "sha256": "b13954a91536c77e387b20d1b9ae836cc0055e5eabeb8ee443335aff848756e4",
+      "size": 232
+    }
+  ]
+}

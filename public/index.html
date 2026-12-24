@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>课堂巡查协作平台 · 株洲市二中莲花中学</title>
+  <meta name="description" content="四人实时协作巡堂记录平台：手机语音登记、每日自动空白表、全校课表任课老师检索、自动巡堂反馈与实时群聊。" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23145c75'/%3E%3Cpath d='M9 16.5l4.5 4.5 9.5-10' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Top App Bar -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+            <path d="m9 10 2 2 4-4"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 id="schoolTitle">课堂巡查协作平台</h1>
+          <div class="brand-sub" id="dateMetaLine">加载中...</div>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <select id="termSelect" class="term-select" title="切换学期（查看/导出任意历史学期台账）" aria-label="选择学期"></select>
+
+        <div class="date-switcher">
+          <button class="icon-btn" id="btnPrevDay" title="前一天" aria-label="前一天">‹</button>
+          <input type="date" id="datePicker" aria-label="选择巡堂日期" />
+          <button class="icon-btn" id="btnNextDay" title="后一天" aria-label="后一天">›</button>
+          <button class="btn-chip" id="btnToday">今天</button>
+        </div>
+
+        <div class="presence-strip" id="presenceStrip" title="当前在线巡堂老师"></div>
+
+        <button class="btn-primary btn-sm" id="btnTopExportTerm" title="下载从开学至今的全部巡堂记录 Excel 总表（给领导检查）">
+          <span>⬇ 本学期Excel</span>
+        </button>
+
+        <button class="btn-outline btn-qr" id="btnShowQr" title="手机扫码局域网连接">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/>
+            <rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3h-1M14 20h6v-1"/>
+          </svg>
+          <span class="hide-mobile">手机扫码</span>
+        </button>
+
+        <button class="user-pill" id="btnSwitchUser" title="切换当前巡堂老师">
+          <span class="user-avatar" id="currentUserAvatar">?</span>
+          <span class="user-name" id="currentUserName">选老师</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Desktop Primary Navigation -->
+    <nav class="desktop-nav" aria-label="主导航">
+      <button class="nav-tab active" data-tab="patrol">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+        <span>巡堂登记</span>
+      </button>
+      <button class="nav-tab" data-tab="timetable">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>查上课老师</span>
+      </button>
+      <button class="nav-tab" data-tab="feedback">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+        <span>自动反馈与导出</span>
+        <span class="badge-dot" id="feedbackStatusBadge">待完成</span>
+      </button>
+      <button class="nav-tab" data-tab="chat">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span>四人实时对话</span>
+        <span class="unread-badge hidden" id="desktopUnreadBadge">0</span>
+      </button>
+      <button class="nav-tab" data-tab="settings">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>排班与设置</span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- Main Workspace -->
+  <main class="main-container">
+    <!-- ==================== TAB 1: PATROL TABLE & VOICE LOG ==================== -->
+    <section class="tab-panel active" id="panel-patrol">
+      <!-- Summary KPI Strip -->
+      <div class="kpi-strip">
+        <div class="kpi-item">
+          <span class="kpi-label" id="kpiPatrollerLabel">今日巡课（按登录登记识别）</span>
+          <strong class="kpi-value" id="kpiDutyTeacher">—</strong>
+        </div>
+        <div class="kpi-item">
+          <span class="kpi-label">已巡查班次</span>
+          <strong class="kpi-value tabular" id="kpiTotalLogged">0</strong>
+        </div>
+        <div class="kpi-item kpi-praise">
+          <span class="kpi-label">表扬</span>
+          <strong class="kpi-value tabular" id="kpiPraise">0</strong>
+        </div>
+        <div class="kpi-item kpi-sleep">
+          <span class="kpi-label">上课睡觉</span>
+          <strong class="kpi-value tabular" id="kpiSleep">0班 / 0人</strong>
+        </div>
+        <div class="kpi-item kpi-other">
+          <span class="kpi-label">其他问题</span>
+          <strong class="kpi-value tabular" id="kpiOther">0</strong>
+        </div>
+      </div>
+
+      <!-- Mobile-First Offline Voice Quick-Log Card -->
+      <div class="card voice-card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">语音速记登记 <span class="badge-dot done" id="asrStatusPill">本地离线免费识别</span></h2>
+            <p class="card-desc">点<strong>“开始语音说话”</strong>直接录音转文字（纯本地离线，0 费用免 VPN），也可直接打字或用手机键盘语音；只需说有问题或要表扬的班，其余自动标 <strong>A</strong></p>
+          </div>
+          <div class="voice-default-period">
+            <label for="voiceDefaultPeriod">默认节次</label>
+            <select id="voiceDefaultPeriod">
+              <option value="early:0">早自习</option>
+              <option value="am:1">上午第1节</option>
+              <option value="am:2">上午第2节</option>
+              <option value="am:3">上午第3节</option>
+              <option value="am:4">上午第4节</option>
+              <option value="pm:5">下午第5节（下午1）</option>
+              <option value="pm:6">下午第6节（下午2）</option>
+              <option value="pm:7">下午第7节（下午3）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="voice-input-wrap">
+          <textarea
+            id="voiceInput"
+            rows="2"
+            placeholder="例如：“2503班上午第一节，换成罗予成老师，第6组倒数第1位睡觉”&#10;或纯换课：“2503班上午第一节，换成刘子艳老师”（仅匹配本校184位教师姓名，同音字自动校准）"
+          ></textarea>
+          <div class="voice-actions-row">
+            <div class="quick-chips" id="voiceQuickChips">
+              <button type="button" class="chip" data-insert="换成 老师">语音换课</button>
+              <button type="button" class="chip" data-insert="认真听讲">认真听讲</button>
+              <button type="button" class="chip" data-insert="认真听写">认真听写</button>
+              <button type="button" class="chip" data-insert="大声诵读">大声诵读</button>
+              <button type="button" class="chip chip-danger" data-insert="第 组倒数第 位睡觉">睡觉+座位</button>
+              <button type="button" class="chip chip-warn" data-insert="第 组倒数第 位讲话">讲话</button>
+              <button type="button" class="chip chip-warn" data-insert="第 组倒数第 位玩电子手表">电子手表</button>
+            </div>
+            <div class="voice-btn-group">
+              <button type="button" class="btn-mic-primary" id="btnBrowserMic">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+                <span id="micBtnLabel">开始语音说话</span>
+              </button>
+              <button type="button" class="btn-secondary" id="btnClearVoice">清空</button>
+              <button type="button" class="btn-primary" id="btnParseVoice">智能识别</button>
+            </div>
+          </div>
+          <div class="mic-https-tip hidden" id="micHttpsTip"></div>
+        </div>
+
+        <!-- Live Voice Parse Preview Area -->
+        <div class="voice-preview hidden" id="voicePreviewArea">
+          <div class="voice-preview-head">
+            <span id="voicePreviewTitle">已识别 0 条巡堂记录（可点击修改后保存）</span>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="chkShareVoiceToChat" checked />
+              <span>同时发到四人对话</span>
+            </label>
+          </div>
+          <div class="voice-preview-list" id="voicePreviewList"></div>
+          <div class="voice-preview-foot">
+            <button type="button" class="btn-secondary" id="btnCancelVoicePreview">取消</button>
+            <button type="button" class="btn-primary" id="btnCommitVoice">确认写入今日巡堂表</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Patrol Sheet Toolbar -->
+      <div class="card sheet-card">
+        <div class="sheet-toolbar">
+          <div class="grade-tabs" id="patrolGradeTabs">
+            <button class="grade-tab active" data-grade="七年级">七年级 (2601-2616)</button>
+            <button class="grade-tab" data-grade="八年级">八年级 (2501-2516)</button>
+            <button class="grade-tab" data-grade="九年级">九年级 (2401-2417)</button>
+            <button class="grade-tab" data-grade="all">全校三表</button>
+          </div>
+
+          <div class="sheet-actions">
+            <span class="sheet-tip">先选下方巡查节次 → 自动出全年级老师与默认 <strong>A</strong>，换课点老师名或语音修改</span>
+            <button type="button" class="btn-primary btn-sm" id="btnQuickExportTerm">⬇ 下载本学期总表 Excel（开学至今）</button>
+            <button type="button" class="btn-outline btn-sm" id="btnQuickExport">当日 Excel</button>
+          </div>
+        </div>
+
+        <!-- Mobile slot switcher for card view -->
+        <div class="mobile-slot-tabs" id="mobileSlotTabs">
+          <button class="slot-pill active" data-slot="early">早自习</button>
+          <button class="slot-pill" data-slot="am">上午</button>
+          <button class="slot-pill" data-slot="pm">下午</button>
+          <button class="slot-pill" data-slot="logged">仅看问题/表扬</button>
+        </div>
+
+        <!-- Patrol Sheet Content (Renders per-grade slot selector + exact 12-col table on Desktop / cards on Mobile) -->
+        <div id="patrolTableContainer"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: TIMETABLE TEACHER LOOKUP ==================== -->
+    <section class="tab-panel" id="panel-timetable">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">检索当前节次上课老师</h2>
+            <p class="card-desc">已内置全校 49 个班课表，自动按当前周次识别单双周任课教师，点任意班级即可直接登记查课</p>
+          </div>
+          <div class="timetable-header-actions">
+            <button type="button" class="btn-outline" id="btnImportTimetable">导入新课表 Excel</button>
+            <input type="file" id="timetableFileInput" accept=".xlsx" class="hidden" />
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-group">
+            <label>星期</label>
+            <div class="pill-group" id="ttWeekdayPills">
+              <button class="pill" data-val="1">周一</button>
+              <button class="pill" data-val="2">周二</button>
+              <button class="pill" data-val="3">周三</button>
+              <button class="pill" data-val="4">周四</button>
+              <button class="pill" data-val="5">周五</button>
+            </div>
+          </div>
+
+          <div class="filter-group">
+            <label>节次</label>
+            <div class="pill-group" id="ttPeriodPills">
+              <button class="pill" data-val="early">早自习</button>
+              <button class="pill" data-val="am1">上午1</button>
+              <button class="pill" data-val="am2">上午2</button>
+              <button class="pill" data-val="am3">上午3</button>
+              <button class="pill" data-val="am4">上午4</button>
+              <button class="pill" data-val="pm1">下午1(第5节)</button>
+              <button class="pill" data-val="pm2">下午2(第6节)</button>
+              <button class="pill" data-val="pm3">下午3(第7节)</button>
+            </div>
+          </div>
+
+          <div class="filter-row-bottom">
+            <div class="pill-group" id="ttGradePills">
+              <button class="pill active" data-val="七年级">七年级</button>
+              <button class="pill" data-val="八年级">八年级</button>
+              <button class="pill" data-val="九年级">九年级</button>
+              <button class="pill" data-val="all">全部年级</button>
+            </div>
+
+            <div class="pill-group" id="ttParityPills">
+              <button class="pill active" data-val="auto">自动单双周</button>
+              <button class="pill" data-val="odd">单周</button>
+              <button class="pill" data-val="even">双周</button>
+            </div>
+
+            <div class="search-box">
+              <input type="text" id="ttSearchInput" placeholder="搜老师姓名 / 科目 / 班号 / 场地..." />
+            </div>
+
+            <button type="button" class="btn-primary" id="btnApplyTimetableToPatrol">一键将本页老师填入巡堂表</button>
+          </div>
+        </div>
+
+        <div class="timetable-meta-bar" id="ttMetaBar"></div>
+        <div class="timetable-grid" id="timetableGrid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: AUTO FEEDBACK & EXPORT ==================== -->
+    <section class="tab-panel" id="panel-feedback">
+      <div class="card feedback-banner" id="feedbackBanner">
+        <div class="feedback-banner-info">
+          <h2 class="card-title" id="feedbackBannerTitle">今日巡堂反馈任务</h2>
+          <p class="card-desc" id="feedbackBannerSub">根据当前巡堂记录自动实时生成，可微调文字后一键复制发微信群，并点击完成打卡</p>
+        </div>
+        <div class="feedback-banner-actions">
+          <button type="button" class="btn-primary" id="btnExportTermExcel">⬇ 下载本学期累计 Excel（开学至今·给领导检查）</button>
+          <button type="button" class="btn-outline" id="btnExportExcel">当日 Excel</button>
+          <button type="button" class="btn-outline" id="btnExportWeekExcel">本周 Excel</button>
+          <button type="button" class="btn-primary" id="btnCompleteFeedback">一键完成今日反馈任务</button>
+          <button type="button" class="btn-secondary hidden" id="btnReopenFeedback">重新编辑反馈</button>
+        </div>
+      </div>
+
+      <div class="feedback-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">模板一：每日巡堂反馈</h3>
+              <p class="card-desc">含表扬情况、上课睡觉汇总、其他问题及整改建议</p>
+            </div>
+            <button type="button" class="btn-primary btn-sm" id="btnCopyT1">一键复制模板一</button>
+          </div>
+          <textarea class="feedback-textarea" id="feedbackT1Text" rows="16"></textarea>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h3 class="card-title">模板二：巡堂通报（睡觉专项）</h3>
+              <p class="card-desc">自动转换“八年级（3）班”、①②③编号及温馨提示</p>
+            </div>
+            <button type="button" class="btn-primary btn-sm" id="btnCopyT2">一键复制模板二</button>
+          </div>
+          <textarea class="feedback-textarea" id="feedbackT2Text" rows="16"></textarea>
+        </div>
+      </div>
+
+      <!-- Recent Days & Weekly Completion History -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">近期每日巡堂台账（每天自动新建空白表）</h3>
+            <p class="card-desc">点击任意日期即可切换查看当天表格、重新生成反馈或下载历史 Excel</p>
+          </div>
+        </div>
+        <div class="history-list" id="historyList"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: 4-PERSON LIVE CHAT ==================== -->
+    <section class="tab-panel" id="panel-chat">
+      <div class="card chat-card">
+        <div class="chat-header">
+          <div>
+            <h2 class="card-title">巡堂四人实时协作对话</h2>
+            <p class="card-desc" id="chatOnlineSummary">邓畅 · 谭梅娟 · 邹媛 · 高雪洁 实时同步消息</p>
+          </div>
+          <div class="chat-quick-pings">
+            <button type="button" class="chip" data-ping="我开始巡查七年级早自习了">开始巡七年级</button>
+            <button type="button" class="chip" data-ping="我开始巡查八年级上午课了">开始巡八年级</button>
+            <button type="button" class="chip" data-ping="我开始巡查九年级下午课了">开始巡九年级</button>
+            <button type="button" class="chip" data-ping="本轮巡查完毕，已更新表格">本轮巡查完毕</button>
+          </div>
+        </div>
+
+        <div class="chat-messages" id="chatMessages"></div>
+
+        <form class="chat-composer" id="chatForm">
+          <button type="button" class="btn-outline btn-chat-voice" id="btnChatVoice" title="点击录制语音条并自动转文字发送">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            <span id="chatVoiceLabel">发语音</span>
+          </button>
+          <input type="text" id="chatInput" placeholder="输入文字，或点左侧【发语音】直接录语音条+自动转文字..." autocomplete="off" />
+          <button type="submit" class="btn-primary">发送</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 5: SCHEDULE, MULTI-TERM & SYNC SETTINGS ==================== -->
+    <section class="tab-panel" id="panel-settings">
+      <!-- Multi-Term & Online Sync Row -->
+      <div class="settings-grid" style="margin-bottom:16px">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">多学期管理与一键升年级</h2>
+              <p class="card-desc">每学期独立保存课表、教师名单与巡堂总台账；新学期只需新建并导入新课表 Excel，历史学期随时切回导出</p>
+            </div>
+            <button type="button" class="btn-primary btn-sm" id="btnOpenNewTerm">+ 新建/开启新学期</button>
+          </div>
+          <div id="termsListBox" class="terms-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">在线一键同步更新（国内免 VPN）</h2>
+              <p class="card-desc">通过国内加速节点仅同步程序代码（约 150KB），<strong>绝不触碰本地课表、巡堂记录与离线语音模型</strong></p>
+            </div>
+            <span class="badge-dot done" id="appVersionBadge">v1.0.0</span>
+          </div>
+          <div id="updaterStatusBox" class="updater-box">
+            点击下方按钮检查是否有最新修改，无需重新下载压缩包。
+          </div>
+          <div class="form-actions" style="gap:8px;margin-top:12px">
+            <button type="button" class="btn-outline" id="btnCheckUpdate">检查更新</button>
+            <button type="button" class="btn-primary hidden" id="btnApplyUpdate">立即一键同步更新并重启</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-grid">
+        <div class="card">
+          <h2 class="card-title">巡堂团队与周一至周五排班</h2>
+          <p class="card-desc">排班仅用于展示参考，实际登记与发言自动按当前使用人身份记录，调班无影响</p>
+
+          <div class="form-field">
+            <label for="setSchoolName">学校名称</label>
+            <input type="text" id="setSchoolName" />
+          </div>
+
+          <div class="form-field">
+            <label for="setTeachers">四位巡堂老师（用逗号或斜杠分隔）</label>
+            <input type="text" id="setTeachers" placeholder="邓畅/谭梅娟/邹媛/高雪洁" />
+          </div>
+
+          <div class="form-field">
+            <label for="setExtraTeachers">本校补充教师名单（仅新入职/未在课表中的老师，用斜杠分隔；全校课表教师已自动载入）</label>
+            <input type="text" id="setExtraTeachers" placeholder="例如：新代课老师甲/外聘老师乙（无则留空）" />
+          </div>
+
+          <div class="form-field">
+            <label for="setTermStart">学期第 1 周的周一日期（用于自动计算第 X 周及单双周）</label>
+            <input type="date" id="setTermStart" />
+          </div>
+
+          <div class="duty-schedule-grid" id="dutyScheduleGrid"></div>
+
+          <div class="form-actions">
+            <button type="button" class="btn-primary" id="btnSaveBasicSettings">保存团队与排班设置</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">反馈模板固定提示语设置</h2>
+          <p class="card-desc">可根据学校最新通知随时调整模板一建议语和模板二温馨提示</p>
+
+          <div class="form-field">
+            <label for="setSleepAdvice">模板一：上课睡觉建议语</label>
+            <textarea id="setSleepAdvice" rows="3"></textarea>
+          </div>
+
+          <div class="form-field">
+            <label for="setOtherAdvice">模板一：其他问题默认建议语</label>
+            <textarea id="setOtherAdvice" rows="2"></textarea>
+          </div>
+
+          <div class="form-field">
+            <label for="setT2WarmTips">模板二：温馨提示正文</label>
+            <textarea id="setT2WarmTips" rows="5"></textarea>
+          </div>
+
+          <div class="form-field">
+            <label for="setT2Closing">模板二：结尾寄语</label>
+            <textarea id="setT2Closing" rows="3"></textarea>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" class="btn-primary" id="btnSaveTemplateSettings">保存模板文案设置</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Mobile Bottom Navigation Bar -->
+  <nav class="mobile-nav" aria-label="移动端底部导航">
+    <button class="mobile-nav-btn active" data-tab="patrol">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+      <span>巡堂</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="timetable">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <span>查老师</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="feedback">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <span>反馈</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="chat">
+      <span class="mobile-nav-icon-wrap">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span class="unread-badge hidden" id="mobileUnreadBadge">0</span>
+      </span>
+      <span>对话</span>
+    </button>
+    <button class="mobile-nav-btn" data-tab="settings">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>设置</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL: SELECT TEACHER IDENTITY ==================== -->
+  <div class="modal-backdrop hidden" id="userModal">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <h3>请选择当前巡堂老师</h3>
+        <button class="icon-btn" id="btnCloseUserModal" aria-label="关闭">✕</button>
+      </div>
+      <p class="modal-sub">系统会自动记住您的身份，所有巡堂登记与实时对话均自动标注您的姓名</p>
+      <div class="teacher-picker-grid" id="teacherPickerGrid"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDIT PATROL ENTRY ==================== -->
+  <div class="modal-backdrop hidden" id="entryModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3 id="entryModalTitle">登记查课记录</h3>
+          <p class="modal-sub" id="entryModalSub"></p>
+        </div>
+        <button class="icon-btn" id="btnCloseEntryModal" aria-label="关闭">✕</button>
+      </div>
+
+      <form id="entryForm" class="entry-form">
+        <input type="hidden" id="efClassCode" />
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="efSlot">巡查时段</label>
+            <select id="efSlot">
+              <option value="early">早自习</option>
+              <option value="am">上午</option>
+              <option value="pm">下午</option>
+            </select>
+          </div>
+          <div class="form-field" id="efPeriodWrap">
+            <label for="efPeriodNum">节次</label>
+            <select id="efPeriodNum">
+              <option value="1">第 1 节（上午1）</option>
+              <option value="2">第 2 节（上午2）</option>
+              <option value="3">第 3 节（上午3）</option>
+              <option value="4">第 4 节（上午4）</option>
+              <option value="5">第 5 节（下午1）</option>
+              <option value="6">第 6 节（下午2）</option>
+              <option value="7">第 7 节（下午3）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="efTeacher">任课教师（仅限本校教师名单，同音字自动校准）</label>
+          <div class="input-with-btn">
+            <input type="text" id="efTeacher" list="schoolTeacherRosterList" placeholder="输入或选择本校教师姓名" />
+            <button type="button" class="btn-outline btn-sm" id="btnLookupTeacher">按课表匹配</button>
+          </div>
+          <div class="field-hint" id="efLessonHint"></div>
+        </div>
+
+        <div class="form-field">
+          <label>巡查分类</label>
+          <div class="category-pills" id="efCategoryPills">
+            <button type="button" class="cat-pill active" data-cat="normal">正常 (A)</button>
+            <button type="button" class="cat-pill cat-praise" data-cat="praise">表扬 (A)</button>
+            <button type="button" class="cat-pill cat-sleep" data-cat="sleep">上课睡觉 (B)</button>
+            <button type="button" class="cat-pill cat-other" data-cat="other">其他问题 (B)</button>
+          </div>
+        </div>
+
+        <div class="form-row-2 hidden" id="efSleepRow">
+          <div class="form-field">
+            <label for="efSleepCount">睡觉人数</label>
+            <input type="number" id="efSleepCount" min="1" max="20" value="1" />
+          </div>
+          <div class="form-field">
+            <label for="efSeatLocation">座位位置</label>
+            <input type="text" id="efSeatLocation" placeholder="如：第 6 组倒数第 1 位" />
+          </div>
+        </div>
+
+        <div class="form-field hidden" id="efOtherSeatRow">
+          <label for="efOtherSeat">座位位置（可选）</label>
+          <input type="text" id="efOtherSeat" placeholder="如：第 2 组倒数第 1 位" />
+        </div>
+
+        <div class="form-field">
+          <label for="efContent">课堂情况记载（支持快捷点选或语音输入）</label>
+          <div class="quick-chips modal-chips" id="efQuickChips">
+            <button type="button" class="chip" data-text="认真听讲" data-cat="praise">认真听讲</button>
+            <button type="button" class="chip" data-text="认真听写" data-cat="praise">认真听写</button>
+            <button type="button" class="chip" data-text="认真默写" data-cat="praise">认真默写</button>
+            <button type="button" class="chip" data-text="认真做题" data-cat="praise">认真做题</button>
+            <button type="button" class="chip" data-text="大声诵读" data-cat="praise">大声诵读</button>
+            <button type="button" class="chip chip-warn" data-text="1名学生弄排球" data-cat="other">弄排球</button>
+            <button type="button" class="chip chip-warn" data-text="1名学生玩电子手表" data-cat="other">玩电子手表</button>
+            <button type="button" class="chip chip-warn" data-text="同学讲话" data-cat="other">同学讲话</button>
+            <button type="button" class="chip chip-warn" data-text="吃东西" data-cat="other">吃东西</button>
+          </div>
+          <textarea id="efContent" rows="2" placeholder="正常上课可留空，或填写具体表扬/问题情况"></textarea>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="efRating">等第</label>
+            <select id="efRating">
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="">（留空）</option>
+            </select>
+          </div>
+          <div class="form-field">
+            <label>登记老师</label>
+            <input type="text" id="efRecorder" readonly />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <div class="modal-footer-left">
+            <button type="button" class="btn-danger-text" id="btnDeleteEntry">清空此格</button>
+            <button type="button" class="btn-outline btn-sm" id="btnDiscussEntry">发到四人对话</button>
+          </div>
+          <div class="modal-footer-right">
+            <button type="button" class="btn-secondary" id="btnCancelEntry">取消</button>
+            <button type="submit" class="btn-primary">保存登记</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: QUICK SUBSTITUTE TEACHER (换课修改) ==================== -->
+  <div class="modal-backdrop hidden" id="subTeacherModal">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3 id="subModalTitle">修改任课教师（换课/代课）</h3>
+          <p class="modal-sub" id="subModalSub"></p>
+        </div>
+        <button class="icon-btn" id="btnCloseSubModal" aria-label="关闭">✕</button>
+      </div>
+      <form id="subTeacherForm">
+        <input type="hidden" id="subClassCode" />
+        <input type="hidden" id="subSlot" />
+        <input type="hidden" id="subPeriodNum" />
+        <div class="form-field">
+          <label for="subTeacherInput">实际代课/换课教师姓名（仅匹配本校教师名单）</label>
+          <input type="text" id="subTeacherInput" list="schoolTeacherRosterList" placeholder="输入或从本校教师名单中选择" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="btnCancelSubModal">取消</button>
+          <button type="submit" class="btn-primary">保存修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <datalist id="schoolTeacherRosterList"></datalist>
+
+  <!-- ==================== MODAL: QR CODE / LAN ACCESS ==================== -->
+  <div class="modal-backdrop hidden" id="qrModal">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <h3>手机扫码四人同时使用</h3>
+        <button class="icon-btn" id="btnCloseQrModal" aria-label="关闭">✕</button>
+      </div>
+      <div class="qr-body">
+        <img id="qrCodeImg" alt="局域网访问二维码" class="qr-img" />
+        <p class="qr-tip">四位老师连接同一个校园网 / Wi-Fi 扫码打开（<strong>无需 VPN</strong>）。使用 <strong>https://</strong> 链接可直接开启手机网页麦克风语音识别（首次提示证书警告时点“高级 → 继续前往”即可）。</p>
+        <div class="lan-url-list" id="lanUrlList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CREATE NEW TERM (新建学期 / 一键升年级) ==================== -->
+  <div class="modal-backdrop hidden" id="newTermModal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div>
+          <h3>新建 / 开启新学期</h3>
+          <p class="modal-sub">开启新学期后，再上传教务处新课表 Excel 即可自动刷新全部任课教师与班号，旧学期数据永久留档</p>
+        </div>
+        <button class="icon-btn" id="btnCloseNewTerm" aria-label="关闭">✕</button>
+      </div>
+      <form id="newTermForm">
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="ntName">新学期名称</label>
+            <input type="text" id="ntName" placeholder="例如：2027学年上学期" required />
+          </div>
+          <div class="form-field">
+            <label for="ntStartMonday">第 1 周周一日期</label>
+            <input type="date" id="ntStartMonday" required />
+          </div>
+        </div>
+
+        <div class="form-field">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <label>各年级入学届别与班级数</label>
+            <button type="button" class="btn-chip" id="btnUpgradeGradePrefixes">9月新学年：一键升年级 (+1届)</button>
+          </div>
+          <div class="grade-cfg-grid">
+            <div class="grade-cfg-row">
+              <strong>七年级</strong>
+              <input type="text" id="ntG7Prefix" placeholder="届别如 27" />
+              <input type="number" id="ntG7Count" min="1" max="30" value="16" />
+              <span>个班</span>
+            </div>
+            <div class="grade-cfg-row">
+              <strong>八年级</strong>
+              <input type="text" id="ntG8Prefix" placeholder="届别如 26" />
+              <input type="number" id="ntG8Count" min="1" max="30" value="16" />
+              <span>个班</span>
+            </div>
+            <div class="grade-cfg-row">
+              <strong>九年级</strong>
+              <input type="text" id="ntG9Prefix" placeholder="届别如 25" />
+              <input type="number" id="ntG9Count" min="1" max="30" value="17" />
+              <span>个班</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label for="ntTeachers">本学期四位巡堂老师（用斜杠分隔）</label>
+          <input type="text" id="ntTeachers" />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="btnCancelNewTerm">取消</button>
+          <button type="submit" class="btn-primary">创建并切换到此学期</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: EDIT SINGLE TIMETABLE CELL (课表单格微调) ==================== -->
+  <div class="modal-backdrop hidden" id="ttCellModal">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3 id="ttEditTitle">微调单节课表</h3>
+          <p class="modal-sub" id="ttEditSub"></p>
+        </div>
+        <button class="icon-btn" id="btnCloseTtEdit" aria-label="关闭">✕</button>
+      </div>
+      <form id="ttEditForm">
+        <input type="hidden" id="tteClassCode" />
+        <input type="hidden" id="tteWeekday" />
+        <input type="hidden" id="tteSlotKey" />
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="tteSubject">科目</label>
+            <input type="text" id="tteSubject" placeholder="如：语文 / 早自习" />
+          </div>
+          <div class="form-field">
+            <label for="tteTeacher">任课老师（单双周同师填此项）</label>
+            <input type="text" id="tteTeacher" placeholder="老师姓名" />
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="tteRoom">上课场地（可选）</label>
+          <input type="text" id="tteRoom" placeholder="如：操场 / 机房1 / 504" />
+        </div>
+        <div class="form-row-2">
+          <div class="form-field">
+            <label for="tteOddTeacher">单周老师（单双周不同时填写）</label>
+            <input type="text" id="tteOddTeacher" placeholder="留空表示不分单双周" />
+          </div>
+          <div class="form-field">
+            <label for="tteEvenTeacher">双周老师（单双周不同时填写）</label>
+            <input type="text" id="tteEvenTeacher" placeholder="留空表示不分单双周" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" id="btnCancelTtEdit">取消</button>
+          <button type="submit" class="btn-primary">保存此节课表</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

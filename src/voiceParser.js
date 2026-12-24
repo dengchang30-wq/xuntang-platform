@@ -1,0 +1,426 @@
+const {
+  getClassMeta,
+  slotKeyFromSlotAndPeriod,
+  parseDateParts,
+  getWeekNumber
+} = require('./constants');
+const { resolveLessonForWeek } = require('./timetableParser');
+const { matchSchoolTeacher, findRosterTeacherInText } = require('./teacherMatcher');
+
+const CN_DIGIT = {
+  '零': 0, '〇': 0, '一': 1, '二': 2, '两': 2, '三': 3, '四': 4,
+  '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10
+};
+
+function cnToInt(str) {
+  if (!str) return null;
+  if (/^\d+$/.test(str)) return parseInt(str, 10);
+  if (str === '十') return 10;
+  if (str.startsWith('十')) {
+    const ones = CN_DIGIT[str[1]] || 0;
+    return 10 + ones;
+  }
+  if (str.endsWith('十')) {
+    const tens = CN_DIGIT[str[0]] || 1;
+    return tens * 10;
+  }
+  if (str.includes('十')) {
+    const [a, b] = str.split('十');
+    return (CN_DIGIT[a] || 1) * 10 + (CN_DIGIT[b] || 0);
+  }
+  if ([...str].every(ch => CN_DIGIT[ch] !== undefined)) {
+    return parseInt([...str].map(ch => CN_DIGIT[ch]).join(''), 10);
+  }
+  return CN_DIGIT[str] ?? null;
+}
+
+function normalizeSpokenNumbers(text) {
+  return text.replace(/([二两][二三四五六七八九][零〇一二三四五六七八九]{2})(班)?/g, (m, digits, ban) => {
+    const num = [...digits].map(ch => CN_DIGIT[ch]).join('');
+    return `${num}${ban || ''}`;
+  });
+}
+
+function extractClassCode(segment, classesList = []) {
+  const s = normalizeSpokenNumbers(segment);
+  const codeMatch = s.match(/(2\d{3})\s*班?/);
+  if (codeMatch) {
+    return { classCode: codeMatch[1], matchedText: codeMatch[0] };
+  }
+
+  const gradeMatch = s.match(/(七年级|八年级|九年级|初一|初二|初三|7年级|8年级|9年级)\s*[（(]?\s*([0-9一二三四五六七八九十两]{1,3})\s*[）)]?\s*班?/);
+  if (gradeMatch) {
+    const gRaw = gradeMatch[1];
+    const gradeName = (gRaw === '七年级' || gRaw === '初一' || gRaw === '7年级') ? '七年级'
+      : (gRaw === '八年级' || gRaw === '初二' || gRaw === '8年级') ? '八年级' : '九年级';
+    const num = cnToInt(gradeMatch[2]);
+    if (num && num >= 1 && num <= 30) {
+      const found = (classesList || []).find(c => c.grade === gradeName && c.classNum === num);
+      if (found) return { classCode: found.classCode, matchedText: gradeMatch[0] };
+      const sameGrade = (classesList || []).find(c => c.grade === gradeName);
+      const prefix = sameGrade ? sameGrade.classCode.slice(0, 2) : (gradeName === '七年级' ? '26' : gradeName === '八年级' ? '25' : '24');
+      return {
+        classCode: `${prefix}${String(num).padStart(2, '0')}`,
+        matchedText: gradeMatch[0]
+      };
+    }
+  }
+  return null;
+}
+
+function extractSlotAndPeriod(segment, defaults = {}) {
+  const s = segment;
+  if (/早自习|早读/.test(s)) {
+    return { slot: 'early', periodNum: 0, matchedText: s.match(/早自习|早读/)[0] };
+  }
+
+  const amMatch = s.match(/上午\s*第?\s*([1-4一二三四])\s*节?课?/);
+  if (amMatch) {
+    return { slot: 'am', periodNum: cnToInt(amMatch[1]), matchedText: amMatch[0] };
+  }
+
+  const pmMatch = s.match(/下午\s*第?\s*([1-7一二三四五六七])\s*节?课?/);
+  if (pmMatch) {
+    let n = cnToInt(pmMatch[1]);
+    if (n >= 1 && n <= 3) n += 4;
+    return { slot: 'pm', periodNum: n, matchedText: pmMatch[0] };
+  }
+
+  const genMatch = s.match(/第\s*([1-7一二三四五六七])\s*节?课?/);
+  if (genMatch) {
+    const n = cnToInt(genMatch[1]);
+    if (n >= 1 && n <= 4) return { slot: 'am', periodNum: n, matchedText: genMatch[0] };
+    if (n >= 5 && n <= 7) return { slot: 'pm', periodNum: n, matchedText: genMatch[0] };
+  }
+
+  if (/上午/.test(s)) {
+    return { slot: 'am', periodNum: defaults.slot === 'am' ? (defaults.periodNum || 1) : 1, matchedText: '上午' };
+  }
+  if (/下午/.test(s)) {
+    return { slot: 'pm', periodNum: defaults.slot === 'pm' ? (defaults.periodNum || 5) : 5, matchedText: '下午' };
+  }
+
+  return {
+    slot: defaults.slot || 'am',
+    periodNum: defaults.slot === 'early' ? 0 : (defaults.periodNum || 1),
+    matchedText: ''
+  };
+}
+
+function formatSeatLocation(rawSeat) {
+  if (!rawSeat) return '';
+  let s = rawSeat.trim();
+  s = s.replace(/第\s*([0-9一二三四五六七八九十]+)\s*(大?组|排|列)/g, (_, n, unit) => `第 ${cnToInt(n)} ${unit}`);
+  s = s.replace(/倒数\s*第?\s*([0-9一二三四五六七八九十]+)\s*(位|个|排|名)?/g, (_, n, unit) => `倒数第 ${cnToInt(n)} ${unit || '位'}`);
+  s = s.replace(/(?<!倒数)第\s*([0-9一二三四五六七八九十]+)\s*(位|个)/g, (_, n, unit) => `第 ${cnToInt(n)} ${unit === '个' ? '位' : unit}`);
+  s = s.replace(/最后一个/g, '倒数第 1 位');
+  return s.replace(/\s+/g, ' ').replace(/\s+([组排列位个])/g, ' $1').trim();
+}
+
+function extractSeatLocation(text) {
+  const paren = text.match(/[（(]([^（）()]*?(?:组|排|列|倒数|最后|前排|后排)[^（）()]*?)[）)]/);
+  if (paren) {
+    return { raw: paren[0], formatted: formatSeatLocation(paren[1]) };
+  }
+  const patterns = [
+    /第?\s*[0-9一二三四五六七八九十]+\s*大?[组排列]\s*(?:倒数\s*第?\s*[0-9一二三四五六七八九十]+\s*[位个排]?|第\s*[0-9一二三四五六七八九十]+\s*[位个]|最后一个)/,
+    /倒数\s*第?\s*[0-9一二三四五六七八九十]+\s*[位个排]/,
+    /(?:前排|后排|靠窗|靠门)[^，,。；;]{0,8}/
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) return { raw: m[0], formatted: formatSeatLocation(m[0]) };
+  }
+  return { raw: '', formatted: '' };
+}
+
+function extractSleepCount(text, seatRaw = '') {
+  const withoutSeat = seatRaw ? text.replace(seatRaw, ' ') : text;
+  const m = withoutSeat.match(/(?<!第)([0-9一二两三四五六七八九十]+)\s*(?:名|个|位|人)\s*(?:同学|学生)?\s*(?:在)?(?:上课)?(?:睡觉|打瞌睡|趴睡|趴着睡|睡着)/);
+  if (m) return cnToInt(m[1]) || 1;
+  const m2 = withoutSeat.match(/(?:睡觉|打瞌睡|趴睡)\s*([0-9一二两三四五六七八九十]+)\s*(?:名|个|位|人)/);
+  if (m2) return cnToInt(m2[1]) || 1;
+  return 1;
+}
+
+const NON_TEACHER_PREFIX = /^(任课|班主任|上课|这个|那个|各位|换课|代课|老师|修改|改|换|调|正常|今天|现在|我们|他们|没有|不是)$/;
+
+/**
+ * Extract voice teacher substitution or explicit teacher mention,
+ * strictly matched against the official school teacher roster (with pinyin homophone correction).
+ */
+function extractVoiceTeacherSwap(text, schoolRoster) {
+  const s = String(text || '');
+
+  // Pattern 1: Explicit swap / substitution clauses:
+  // e.g. "田水怡换成了刘子燕老师上课" / "老师换成罗与成" / "改为夏锦林代课" / "代课老师陶雪周" / "调成阳天姿老师"
+  const swapPatterns = [
+    /(?:(?:任课)?老师|[\u4e00-\u9fa5]{2,4}(?:老师)?)?\s*(?:换成了|换成|换为|换作|改为|改成了|改成|改由|调成|调为|换课成|换课为|换课给|换了|修改为|修改成)\s*([\u4e00-\u9fa5]{2,4}?)(?=(?:老师|来?上课|来?代课|替课|[，,。；;\s]|$))(?:老师)?(?:来?上课|来?代课|替课|上)?/,
+    /(?:代课(?:老师|教师)?(?:是|为)?|换课(?:老师|教师)?(?:是|为)?|上课(?:老师|教师)(?:是|为)|由)\s*([\u4e00-\u9fa5]{2,4}?)(?=(?:老师|来?上课|来?代课|替课|[，,。；;\s]|$))(?:老师)?(?:来?上课|来?代课|替课|上)?/,
+    /([\u4e00-\u9fa5]{2,4}?)(?:老师)?\s*(?:来?代课|替课|顶课|换课上)/
+  ];
+
+  for (const re of swapPatterns) {
+    const m = s.match(re);
+    if (m && m[1] && !NON_TEACHER_PREFIX.test(m[1])) {
+      const candidateRaw = m[1].replace(/老师$/, '').trim();
+      const matched = matchSchoolTeacher(candidateRaw, schoolRoster);
+      return {
+        found: true,
+        isExplicitSwap: true,
+        rawName: candidateRaw,
+        matchedClause: m[0],
+        matchResult: matched
+      };
+    }
+  }
+
+  // Pattern 2: Direct "XXX老师" mention (e.g. "田甜老师，第1组倒数第2位玩电子手表")
+  const directMatch = s.match(/([\u4e00-\u9fa5]{2,4}?)老师(?:上课|课堂上?)?/);
+  if (directMatch && directMatch[1] && !NON_TEACHER_PREFIX.test(directMatch[1])) {
+    const rawChunk = directMatch[1];
+    let matched = matchSchoolTeacher(rawChunk, schoolRoster);
+    let usedRaw = rawChunk;
+    if (!matched.matched && rawChunk.length >= 3) {
+      const fromRight = findRosterTeacherInText(rawChunk, schoolRoster);
+      if (fromRight) {
+        matched = fromRight;
+        usedRaw = fromRight.raw;
+      }
+    }
+    return {
+      found: true,
+      isExplicitSwap: false,
+      rawName: usedRaw,
+      matchedClause: directMatch[0],
+      matchResult: matched
+    };
+  }
+
+  return { found: false, isExplicitSwap: false, rawName: '', matchedClause: '', matchResult: null };
+}
+
+function classifyAndBuildContent(cleanedText) {
+  const s = cleanedText.trim();
+  if (!s) {
+    return {
+      category: 'normal',
+      rating: 'A',
+      sleepCount: 0,
+      seatLocation: '',
+      issueDetail: '',
+      content: ''
+    };
+  }
+
+  const seat = extractSeatLocation(s);
+
+  const isSleep = /睡觉|打瞌睡|瞌睡|趴睡|趴着睡|睡着|伏案睡/.test(s);
+  const isPraise = !isSleep && /认真听写|认真默写|认真听讲|认真做题|大声朗读|大声诵读|专注|表扬|秩序好|纪律好|状态好|积极|非常认真/.test(s);
+  const isNormalPhrase = !isSleep && !isPraise && /^(正常|正常上课|无异常|无问题|很好|一切正常|换课|调课|代课)$/.test(s);
+
+  if (isNormalPhrase) {
+    return {
+      category: 'normal',
+      rating: 'A',
+      sleepCount: 0,
+      seatLocation: '',
+      issueDetail: '',
+      content: ''
+    };
+  }
+
+  if (isSleep) {
+    const sleepCount = extractSleepCount(s, seat.raw);
+    const content = seat.formatted
+      ? `${sleepCount}名学生睡觉（${seat.formatted}）`
+      : `${sleepCount}名学生睡觉`;
+    return {
+      category: 'sleep',
+      rating: 'B',
+      sleepCount,
+      seatLocation: seat.formatted,
+      issueDetail: `${sleepCount} 名学生睡觉`,
+      content
+    };
+  }
+
+  if (isPraise) {
+    const praiseMatches = s.match(/(认真听写|认真默写|认真听讲|认真做题|大声朗读|大声诵读|课堂专注|纪律良好|状态极佳)/g);
+    const label = praiseMatches ? [...new Set(praiseMatches)].join('、') : s.replace(/^表扬[：:，,]?/, '').trim();
+    return {
+      category: 'praise',
+      rating: 'A',
+      sleepCount: 0,
+      seatLocation: '',
+      issueDetail: label,
+      content: label
+    };
+  }
+
+  let issue = s;
+  if (seat.raw) {
+    issue = issue.replace(seat.raw, '').replace(/[（()）]/g, '').trim();
+  }
+  issue = issue.replace(/^[，,。；;：:\s]+|[，,。；;：:\s]+$/g, '');
+  issue = issue.replace(/^课堂上有?\s*/, '').replace(/^有\s*/, '');
+  if (!issue) issue = s;
+
+  const countMatch = issue.match(/^([0-9一二两三四五六七八九十]+)\s*(名|个|位)\s*(同学|学生)?\s*(.+)$/);
+  let issueDetail = issue;
+  if (countMatch) {
+    const cnt = cnToInt(countMatch[1]) || 1;
+    issueDetail = `${cnt} 名学生${countMatch[4].trim()}`;
+  } else if (/^(弄|玩|吃|看|拿|讲|说)/.test(issue)) {
+    issueDetail = `1 名学生${issue}`;
+  }
+
+  const content = seat.formatted
+    ? `${issueDetail.replace(/\s+/g, '')}（${seat.formatted}）`
+    : issueDetail.replace(/\s+/g, '');
+
+  return {
+    category: 'other',
+    rating: 'B',
+    sleepCount: 0,
+    seatLocation: seat.formatted,
+    issueDetail,
+    content
+  };
+}
+
+function splitVoiceSegments(rawText) {
+  const normalized = normalizeSpokenNumbers(String(rawText || '').trim());
+  if (!normalized) return [];
+
+  const lines = normalized.split(/[\n；;]+/).map(x => x.trim()).filter(Boolean);
+  const segments = [];
+  const classStartRegex = /(?=(?:2\d{3}\s*班?|(?:七年级|八年级|九年级|初一|初二|初三)[（(]?[0-9一二三四五六七八九十两]{1,3}[）)]?班))/g;
+
+  for (const line of lines) {
+    const parts = line.split(classStartRegex).map(p => p.replace(/^[，,。\s]+|[，,。\s]+$/g, '').trim()).filter(Boolean);
+    if (parts.length > 1) {
+      let prefix = '';
+      for (const p of parts) {
+        if (!extractClassCode(p)) {
+          prefix = p;
+        } else {
+          segments.push(prefix ? `${prefix} ${p}` : p);
+        }
+      }
+    } else if (parts.length === 1) {
+      segments.push(parts[0]);
+    }
+  }
+  return segments;
+}
+
+/**
+ * Parse natural spoken Chinese into 1..N structured patrol entries.
+ * Supports voice teacher swap strictly constrained to the official school teacher roster.
+ */
+function parseVoiceText(rawText, { date, defaultSlot = 'am', defaultPeriodNum = 1, settings, lookupLessonFn, schoolRoster = [] }) {
+  const segments = splitVoiceSegments(rawText);
+  if (!segments.length) return [];
+
+  const { weekday } = parseDateParts(date);
+  const weekNum = getWeekNumber(date, settings.termStartMonday);
+  const isOddWeek = weekNum % 2 === 1;
+  const lookupWeekday = weekday >= 1 && weekday <= 5 ? weekday : 1;
+
+  let rollingSlot = defaultSlot;
+  let rollingPeriodNum = defaultPeriodNum;
+
+  const results = [];
+
+  for (const seg of segments) {
+    const classFound = extractClassCode(seg, settings.classes);
+    if (!classFound) continue;
+
+    const slotFound = extractSlotAndPeriod(seg, { slot: rollingSlot, periodNum: rollingPeriodNum });
+    if (slotFound.matchedText) {
+      rollingSlot = slotFound.slot;
+      rollingPeriodNum = slotFound.periodNum;
+    }
+
+    let remainder = normalizeSpokenNumbers(seg);
+    remainder = remainder.replace(classFound.matchedText, ' ');
+    if (slotFound.matchedText) {
+      remainder = remainder.replace(slotFound.matchedText, ' ');
+    }
+
+    // Lookup scheduled teacher from timetable
+    const slotKey = slotKeyFromSlotAndPeriod(slotFound.slot, slotFound.periodNum);
+    const lessonRaw = lookupLessonFn ? lookupLessonFn(classFound.classCode, lookupWeekday, slotKey) : null;
+    const lesson = resolveLessonForWeek(lessonRaw, isOddWeek);
+    const timetableTeacher = lesson ? lesson.teacher : '';
+
+    // Check for voice teacher swap / explicit teacher mention (STRICTLY school roster only!)
+    const swap = extractVoiceTeacherSwap(remainder, schoolRoster);
+    let finalTeacher = timetableTeacher;
+    let isSubstitute = false;
+    let teacherMatchNote = '';
+    let teacherWarning = '';
+    let teacherCandidates = [];
+
+    if (swap.found) {
+      remainder = remainder.replace(swap.matchedClause, ' ');
+      const mr = swap.matchResult;
+      if (mr && mr.matched) {
+        finalTeacher = mr.teacher;
+        isSubstitute = Boolean(timetableTeacher && finalTeacher !== timetableTeacher);
+        teacherCandidates = mr.candidates || [mr.teacher];
+        if (mr.matchType !== 'exact') {
+          teacherMatchNote = `语音“${swap.rawName}”已自动校准为本校教师：${mr.teacher}${isSubstitute ? '（换课）' : ''}`;
+        } else if (isSubstitute) {
+          teacherMatchNote = `语音换课：${timetableTeacher} → ${mr.teacher}`;
+        }
+      } else {
+        // Strictly block non-school teacher names!
+        teacherWarning = `“${swap.rawName}”不在本校教师名单中，已拦截以防出错，请重说或从本校名单选择`;
+      }
+    }
+
+    remainder = remainder
+      .replace(/七年级|八年级|九年级/g, ' ')
+      .replace(/^[：:，,。\s]+|[，,。\s]+$/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    const classified = classifyAndBuildContent(remainder);
+    const classMeta = getClassMeta(classFound.classCode, settings.classes);
+
+    results.push({
+      date,
+      classCode: classFound.classCode,
+      grade: classMeta.grade,
+      displayName: classMeta.displayName,
+      slot: slotFound.slot,
+      periodNum: slotFound.periodNum,
+      slotKey,
+      teacher: finalTeacher,
+      timetableTeacher,
+      isSubstitute,
+      teacherMatchNote,
+      teacherWarning,
+      teacherCandidates,
+      subject: lesson ? lesson.subject : '',
+      room: lesson ? lesson.room : '',
+      content: classified.content,
+      rating: classified.rating,
+      category: classified.category,
+      sleepCount: classified.sleepCount,
+      seatLocation: classified.seatLocation,
+      issueDetail: classified.issueDetail,
+      rawSegment: seg
+    });
+  }
+
+  return results;
+}
+
+module.exports = {
+  parseVoiceText,
+  classifyAndBuildContent,
+  formatSeatLocation
+};
