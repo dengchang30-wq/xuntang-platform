@@ -90,12 +90,27 @@ function isValidFile(filePath, minBytes, rejectHtml = false) {
   }
 }
 
-function getInstalledSherpaVersion() {
+function getExpectedSherpaVersion() {
   try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'node_modules', 'sherpa-onnx-node', 'package.json'), 'utf8'));
-    if (pkg && pkg.version) return pkg.version;
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    const raw = String(pkg?.dependencies?.['sherpa-onnx-node'] || '').replace(/^[~^]/, '').trim();
+    if (/^\d+\.\d+\.\d+$/.test(raw)) return raw;
   } catch {}
   return '2.0.4';
+}
+
+function getInstalledPkgVersion(pkgName) {
+  if (!pkgName) return null;
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'node_modules', pkgName, 'package.json'), 'utf8'));
+    return pkg?.version || null;
+  } catch {
+    return null;
+  }
+}
+
+function getInstalledSherpaVersion() {
+  return getInstalledPkgVersion('sherpa-onnx-node') || getExpectedSherpaVersion();
 }
 
 function getNativeSherpaPkgName() {
@@ -108,6 +123,10 @@ function getNativeSherpaPkgName() {
     if (process.arch === 'arm64') return 'sherpa-onnx-linux-arm64';
     if (process.arch === 'x64') return 'sherpa-onnx-linux-x64';
   }
+  if (process.platform === 'darwin') {
+    if (process.arch === 'arm64') return 'sherpa-onnx-darwin-arm64';
+    return 'sherpa-onnx-darwin-x64';
+  }
   return null;
 }
 
@@ -118,9 +137,23 @@ async function ensureWindowsVoicePack() {
   const pfModel = path.join(rootDir, 'models', 'sherpa-onnx-paraformer-zh-small-2024-03-09', 'model.int8.onnx');
   const nativePkgName = getNativeSherpaPkgName();
   const nativeBinPath = nativePkgName ? path.join(rootDir, 'node_modules', nativePkgName, 'sherpa-onnx.node') : null;
-  const sherpaVer = getInstalledSherpaVersion();
+  const expectedVer = getExpectedSherpaVersion();
+  const installedSherpaVer = getInstalledPkgVersion('sherpa-onnx-node');
+  const installedNativeVer = getInstalledPkgVersion(nativePkgName);
 
-  let binReady = !nativeBinPath || isValidFile(nativeBinPath, 100 * 1024);
+  // 0. Repair sherpa-onnx-node version mismatch (e.g. after online update from an older release)
+  if (installedSherpaVer !== expectedVer) {
+    console.log(`[语音自检] 检测到 sherpa-onnx-node 版本 (${installedSherpaVer || '缺失'}) 与要求 (${expectedVer}) 不一致，正在自动对齐...`);
+    spawnSync(`npm install --no-save --no-package-lock sherpa-onnx-node@${expectedVer} --registry=https://registry.npmmirror.com`, {
+      cwd: rootDir,
+      stdio: 'inherit',
+      shell: true
+    });
+  }
+
+  const sherpaVer = getInstalledSherpaVersion();
+  const nativeVersionOk = !nativePkgName || (installedNativeVer === sherpaVer);
+  let binReady = !nativeBinPath || (isValidFile(nativeBinPath, 100 * 1024) && nativeVersionOk);
 
   // 1. Ensure platform sherpa-onnx native binary matching exact sherpa-onnx-node version via Alibaba npmmirror (China CDN, no VPN!)
   if (nativePkgName && !binReady) {
@@ -130,11 +163,11 @@ async function ensureWindowsVoicePack() {
       stdio: 'inherit',
       shell: true
     });
-    binReady = res.status === 0 && isValidFile(nativeBinPath, 100 * 1024);
+    binReady = res.status === 0 && isValidFile(nativeBinPath, 100 * 1024) && (getInstalledPkgVersion(nativePkgName) === sherpaVer);
     if (!binReady) {
       console.log('[提示] 语音组件暂未安装成功（不影响表格/查老师/导出正常使用），后台将自动重试。\n');
     } else {
-      console.log(`[完成] 离线语音组件 ${nativePkgName} 已就绪！\n`);
+      console.log(`[完成] 离线语音组件 ${nativePkgName}@${sherpaVer} 已就绪！\n`);
     }
   }
 
@@ -204,18 +237,16 @@ async function ensureWindowsVoicePack() {
 }
 
 function scheduleVoicePackAutoHeal(attempt = 0) {
-  const retryDelaysMs = [30 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
+  const retryDelaysMs = [30 * 1000, 2 * 60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000];
+  const nextDelay = retryDelaysMs[Math.min(attempt, retryDelaysMs.length - 1)];
   ensureWindowsVoicePack()
     .then(allReady => {
-      if (!allReady && attempt < retryDelaysMs.length) {
-        const delay = retryDelaysMs[attempt];
-        setTimeout(() => scheduleVoicePackAutoHeal(attempt + 1), delay);
+      if (!allReady) {
+        setTimeout(() => scheduleVoicePackAutoHeal(attempt + 1), nextDelay);
       }
     })
     .catch(() => {
-      if (attempt < retryDelaysMs.length) {
-        setTimeout(() => scheduleVoicePackAutoHeal(attempt + 1), retryDelaysMs[attempt]);
-      }
+      setTimeout(() => scheduleVoicePackAutoHeal(attempt + 1), nextDelay);
     });
 }
 
@@ -247,8 +278,14 @@ let firstLaunch = true;
 
 function ensureMissingDepsQuietly() {
   const stillMissing = requiredPackages.filter(pkg => !fs.existsSync(path.join(rootDir, 'node_modules', pkg)));
-  if (stillMissing.length === 0) return;
-  console.log(`[依赖自检] 补装缺少的运行组件 (${stillMissing.join(', ')})...`);
+  const expectedVer = getExpectedSherpaVersion();
+  const installedVer = getInstalledPkgVersion('sherpa-onnx-node');
+  const versionMismatch = installedVer !== expectedVer;
+  if (stillMissing.length === 0 && !versionMismatch) return;
+  const reason = stillMissing.length > 0
+    ? `缺少组件 (${stillMissing.join(', ')})`
+    : `语音组件版本对齐 (${installedVer || '未知'} -> ${expectedVer})`;
+  console.log(`[依赖自检] ${reason}...`);
   spawnSync('npm install --no-package-lock --registry=https://registry.npmmirror.com', {
     cwd: rootDir,
     stdio: 'inherit',

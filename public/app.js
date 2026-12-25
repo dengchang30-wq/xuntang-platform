@@ -298,6 +298,32 @@
     return new Blob([buf], { type: 'audio/wav' });
   }
 
+  async function decodeAudioFileToWav16k(file) {
+    const rawBuf = await file.arrayBuffer();
+    // Fast-path: already standard RIFF WAVE PCM file -> send directly if small/clean or still decode/resample
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) {
+      return { blob: file, durationSec: 1.0 };
+    }
+    const ctx = new AudioCtx();
+    try {
+      const decoded = await ctx.decodeAudioData(rawBuf.slice(0));
+      const len = decoded.length;
+      const chCount = decoded.numberOfChannels || 1;
+      const mono = new Float32Array(len);
+      for (let ch = 0; ch < chCount; ch++) {
+        const data = decoded.getChannelData(ch);
+        for (let i = 0; i < len; i++) mono[i] += data[i] / chCount;
+      }
+      const samples16k = await resampleFloat32AntiAliased(mono, decoded.sampleRate, 16000);
+      const wavBlob = encodeWav16k(samples16k, 16000);
+      const durationSec = Number((samples16k.length / 16000).toFixed(1));
+      return { blob: wavBlob, durationSec };
+    } finally {
+      try { await ctx.close(); } catch {}
+    }
+  }
+
   // ==================== HELPERS ====================
   const $ = sel => document.querySelector(sel);
   const $$ = sel => Array.from(document.querySelectorAll(sel));
@@ -419,62 +445,147 @@
     return state.settings?.dutySchedule?.[String(wd)] || state.dayInfo?.scheduled_teacher || state.dayInfo?.duty_teacher || '未排班';
   }
 
+  function isInsecureHttpOrigin() {
+    if (window.isSecureContext || location.protocol === 'https:') return false;
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return false;
+    return true;
+  }
+
   function getHttpsVoiceUrl() {
     if (location.protocol === 'https:') return location.href;
     if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return null;
+    if (state.network?.publicUrl && state.network.publicUrl.startsWith('https://')) {
+      return state.network.publicUrl;
+    }
     const httpsPort = state.network?.httpsPort || 3443;
     return `https://${location.hostname}:${httpsPort}${location.pathname}${location.search}`;
   }
 
-  function showMicSecurityTip() {
+  function triggerHttpAudioCapture() {
+    if (!ensureUserSelected()) return;
+    if (voiceHold.isTranscribing) {
+      toast('正在识别上一段语音，请稍候...');
+      return;
+    }
+    const input = $('#httpAudioCaptureInput');
+    if (!input) return;
+    input.value = '';
+    input.click();
+  }
+
+  function showMicSecurityTip({ openDrawer = true } = {}) {
     const tipEl = $('#micHttpsTip');
     if (!tipEl) return;
-    openVoiceDrawer({ focusInput: false });
+    if (openDrawer) openVoiceDrawer({ focusInput: false });
     const httpsUrl = getHttpsVoiceUrl();
-    if (httpsUrl && state.network?.httpsPort) {
+    const hasHttpsPort = Boolean(state.network?.httpsPort || (state.network?.publicUrl && state.network.publicUrl.startsWith('https://')));
+    const originStr = location.origin;
+    const httpsErrNote = state.network?.httpsError
+      ? `<div style="color:#9a3412">服务端 HTTPS 提示：${escapeHtml(state.network.httpsError)}</div>`
+      : '';
+
+    if (httpsUrl && hasHttpsPort) {
       tipEl.innerHTML = `
-        <span>当前是普通 HTTP 局域网地址，浏览器安全策略会拦截网页麦克风。切换到 HTTPS 语音版即可<strong>长按悬浮话筒直接说话</strong>（首次打开若提示“不安全/隐私错误”，点「高级 → 继续前往」一次即可）：</span>
-        <a class="mic-https-btn" href="${escapeHtml(httpsUrl)}">一键切换 HTTPS 语音版（${escapeHtml(location.hostname)}:${state.network.httpsPort}）</a>
-        <span>也可直接点上方输入框，用手机键盘自带语音键或电脑 <strong>Win+H</strong>，说完自动识别。</span>
+        <span>当前为普通 <strong>HTTP</strong> 地址（${escapeHtml(originStr)}），浏览器安全策略禁止网页直接长按调用麦克风。请任选以下方式：</span>
+        <div class="mic-https-actions">
+          <a class="mic-https-btn" href="${escapeHtml(httpsUrl)}">一键切换 HTTPS 语音版</a>
+          <button type="button" class="mic-https-btn secondary" data-action="http-audio-capture">🎙️ 本页直接录音（HTTP/微信可用）</button>
+        </div>
+        <span>① 点「HTTPS 语音版」支持长按悬浮话筒说话（首次若提示证书风险，手机请用系统浏览器点「高级 → 继续前往」一次即可；需确保 3443 端口已放行）。</span>
+        <details class="mic-flag-details">
+          <summary>② 电脑 Chrome/Edge 永久放行本 HTTP 地址（零证书警告）</summary>
+          <div style="margin-top:4px">
+            地址栏打开 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>（Edge 用 <code>edge://flags/...</code>），设为 <strong>Enabled</strong>，填入 <code>${escapeHtml(originStr)}</code> 并重启浏览器，以后此 HTTP 地址永久支持直接语音！
+            <button type="button" class="btn-chip" data-action="copy-insecure-origin" style="margin-left:4px;padding:1px 6px;font-size:11px">复制本地址</button>
+          </div>
+        </details>
+        <span>③ 也可直接点上方输入框，用手机键盘语音键或电脑 <strong>Win+H</strong>，说完自动识别。</span>
       `;
     } else if (httpsUrl) {
       tipEl.innerHTML = `
-        <span>当前是普通 HTTP 局域网地址，浏览器会拦截网页麦克风。请确认服务端 3443 HTTPS 端口已开启后访问 <strong>${escapeHtml(httpsUrl)}</strong>，或直接点上方输入框使用手机键盘语音键 / <strong>Win+H</strong>（说完自动识别）。</span>
+        <span>当前为普通 <strong>HTTP</strong> 地址，浏览器会拦截网页麦克风（服务端 HTTPS 端口暂未开启）。</span>
+        ${httpsErrNote}
+        <div class="mic-https-actions">
+          <button type="button" class="mic-https-btn" data-action="http-audio-capture">🎙️ 本页直接录音识别（HTTP/微信可用）</button>
+        </div>
+        <details class="mic-flag-details">
+          <summary>电脑 Chrome/Edge 永久放行本 HTTP 地址（免 HTTPS）</summary>
+          <div style="margin-top:4px">
+            打开 <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>，启用并填入 <code>${escapeHtml(originStr)}</code> 重启浏览器即可。
+            <button type="button" class="btn-chip" data-action="copy-insecure-origin" style="margin-left:4px;padding:1px 6px;font-size:11px">复制本地址</button>
+          </div>
+        </details>
+        <span>或确认服务端 3443 端口放行后访问 <strong>${escapeHtml(httpsUrl)}</strong>，也可点上方输入框使用键盘语音 / <strong>Win+H</strong>。</span>
       `;
     } else {
-      tipEl.innerHTML = `<span>浏览器未授权麦克风（请在地址栏左侧允许麦克风权限），也可直接点上方输入框使用键盘语音键，说完自动识别。</span>`;
+      tipEl.innerHTML = `
+        <span>浏览器未授权麦克风（请在地址栏左侧允许麦克风权限）。您也可以点下方按钮直接录音识别，或使用键盘语音键：</span>
+        <div class="mic-https-actions">
+          <button type="button" class="mic-https-btn secondary" data-action="http-audio-capture">🎙️ 选择/录制语音文件识别</button>
+        </div>
+      `;
     }
     tipEl.classList.remove('hidden');
   }
 
   function maybeShowHttpVoiceBanner() {
-    if (window.isSecureContext || location.protocol === 'https:') return;
-    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return;
-    if (!state.network?.httpsPort) return;
+    if (!isInsecureHttpOrigin()) return;
     if ($('#httpVoiceNoticeBanner')) return;
     const httpsUrl = getHttpsVoiceUrl();
-    if (!httpsUrl) return;
+    const hasHttps = Boolean(state.network?.httpsPort || (state.network?.publicUrl && state.network.publicUrl.startsWith('https://')));
     const bar = document.createElement('div');
     bar.id = 'httpVoiceNoticeBanner';
     bar.style.cssText = 'background:#145c75;color:#fff;padding:7px 14px;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;';
     bar.innerHTML = `
-      <span>🎤 当前为普通 HTTP 网页，浏览器会禁用麦克风；切换到 HTTPS 语音版即可长按悬浮按钮说话</span>
-      <a href="${escapeHtml(httpsUrl)}" style="background:#fff;color:#145c75;text-decoration:none;border-radius:6px;padding:3px 10px;font-weight:700;font-size:12px">一键切换 HTTPS 语音版</a>
+      <span>🎤 当前为普通 HTTP 网页，浏览器默认禁止长按麦克风；可切 HTTPS 语音版或直接点右侧录音</span>
+      ${hasHttps && httpsUrl ? `<a href="${escapeHtml(httpsUrl)}" style="background:#fff;color:#145c75;text-decoration:none;border-radius:6px;padding:3px 10px;font-weight:700;font-size:12px">一键切换 HTTPS 语音版</a>` : ''}
+      <button type="button" id="btnBannerHttpCapture" style="background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:6px;padding:3px 10px;font-weight:600;cursor:pointer;font-size:12px">本页直接录音</button>
       <button type="button" id="btnDismissHttpVoiceBanner" aria-label="关闭提示" style="background:transparent;border:none;color:rgba(255,255,255,.82);cursor:pointer;font-size:14px;padding:0 4px">✕</button>
     `;
     document.body.prepend(bar);
+    $('#btnBannerHttpCapture')?.addEventListener('click', () => triggerHttpAudioCapture());
     $('#btnDismissHttpVoiceBanner')?.addEventListener('click', () => bar.remove());
   }
 
   function updateAsrStatusDot(asrInfo) {
     const dot = $('#asrStatusPill');
     if (!dot || !asrInfo) return;
-    if (asrInfo.modelExists) {
+    const isHealthy = Boolean(asrInfo.modelExists && asrInfo.nativeBinExists !== false && !asrInfo.error);
+    if (isHealthy) {
       dot.classList.add('done');
-      dot.title = asrInfo.engine || '本地离线语音已就绪';
+      dot.title = `${asrInfo.engine || '本地离线语音已就绪'}${asrInfo.ready ? '（已预热）' : '（就绪，点击可预热）'}`;
     } else {
       dot.classList.remove('done');
-      dot.title = '本地离线语音模型后台下载中（稍候自动就绪，也可直接打字/键盘语音）';
+      if (asrInfo.error) {
+        dot.title = `语音引擎异常：${asrInfo.error}（点击重试加载）`;
+      } else if (asrInfo.nativeBinExists === false) {
+        dot.title = `离线语音组件 (${asrInfo.nativePkgName || 'sherpa-onnx'}) 安装中，请稍候（点击重试）`;
+      } else {
+        dot.title = '本地离线语音模型后台下载中（稍候自动就绪，点击可刷新状态）';
+      }
+    }
+  }
+
+  async function checkAndWarmupAsrStatus() {
+    try {
+      const st = await api('/api/asr/status');
+      state.asr = st;
+      updateAsrStatusDot(st);
+      if (st.ready) {
+        toast(`离线语音引擎已就绪：${st.engine}`, 'success');
+        return;
+      }
+      if (!st.modelExists) {
+        toast('离线语音模型仍在后台下载中，完成后会自动启用（也可先用键盘语音或打字）', 'info');
+        return;
+      }
+      toast('正在加载离线语音引擎，请稍候...', 'info');
+      const warm = await api('/api/asr/warmup', { method: 'POST', timeoutMs: 25000 });
+      state.asr = warm;
+      updateAsrStatusDot(warm);
+      toast(`离线语音引擎加载成功：${warm.engine}`, 'success');
+    } catch (err) {
+      toast(`语音引擎自检：${err.message}`, 'error');
     }
   }
 
@@ -671,7 +782,7 @@
 
       updateAsrStatusDot(state.asr);
       maybeShowHttpVoiceBanner();
-      if (state.asr && !state.asr.modelExists) {
+      if (state.asr && (!state.asr.modelExists || state.asr.nativeBinExists === false || !state.asr.ready)) {
         let pollAttempts = 0;
         const asrPollTimer = setInterval(async () => {
           pollAttempts += 1;
@@ -679,11 +790,11 @@
             const st = await api('/api/asr/status');
             state.asr = st;
             updateAsrStatusDot(st);
-            if (st.modelExists || pollAttempts >= 24) {
+            if ((st.modelExists && st.nativeBinExists !== false && st.ready) || pollAttempts >= 36) {
               clearInterval(asrPollTimer);
             }
           } catch {
-            if (pollAttempts >= 24) clearInterval(asrPollTimer);
+            if (pollAttempts >= 36) clearInterval(asrPollTimer);
           }
         }, 8000);
       }
@@ -1200,6 +1311,9 @@
     drawer.classList.remove('hidden');
     fab?.classList.add('is-open');
     updateVoiceTargetHint();
+    if (isInsecureHttpOrigin()) {
+      showMicSecurityTip({ openDrawer: false });
+    }
     if (focusInput) {
       setTimeout(() => $('#voiceInput')?.focus(), 40);
     }
@@ -1486,10 +1600,15 @@
       try { if (ctxToUse && ctxToUse.state !== 'closed') ctxToUse.close().catch(() => {}); } catch {}
       fab?.classList.remove('recording', 'is-cancelling', 'is-pressing');
       hideVoiceWaveOverlay();
-      if (err.code === 'NO_MEDIA_DEVICES' || !window.isSecureContext) {
+      if (err.code === 'NO_MEDIA_DEVICES' || err.name === 'SecurityError' || !window.isSecureContext) {
         showMicSecurityTip();
       } else if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
+        showMicSecurityTip();
         toast('麦克风权限被拒绝，请在浏览器地址栏允许麦克风权限后重试', 'error');
+      } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
+        toast('未检测到麦克风设备，请确认耳机/话筒已连接（也可点输入框直接打字或键盘语音）', 'error');
+      } else if (err.name === 'NotReadableError' || err.name === 'TrackStartError') {
+        toast('麦克风正被其他软件（如微信语音/腾讯会议）占用，请关闭后重试', 'error');
       } else {
         toast(`无法打开麦克风：${err.message}`, 'error');
       }
@@ -1508,6 +1627,55 @@
     }
     hideVoiceWaveOverlay();
     if (!silent) toast('已取消本次录音');
+  }
+
+  async function transcribeWavBlob(blob, durationSec) {
+    if (!blob || durationSec < 0.35) {
+      hideVoiceWaveOverlay();
+      setVoiceAutoStatus('长按话筒说话 · 自动识别');
+      toast('说话时间太短，请重新说话（至少 0.5 秒）');
+      return;
+    }
+
+    const fd = new FormData();
+    fd.append('audio', blob, 'patrol.wav');
+    const res = await api('/api/asr', { method: 'POST', body: fd, timeoutMs: 20000 });
+    hideVoiceWaveOverlay();
+
+    if (res.tooQuiet) {
+      setVoiceAutoStatus('未收到清晰声音，请靠近重试', 'warn');
+      toast('麦克风几乎没收到声音，请靠近话筒重新说话', 'error');
+    } else if (res.text) {
+      const ta = $('#voiceInput');
+      ta.value = ta.value ? `${ta.value}\n${res.text}` : res.text;
+      openVoiceDrawer({ focusInput: false });
+      toast(`已识别（${res.elapsedMs}ms）：${res.text}`, 'success');
+      await runVoiceParse({ silent: false });
+    } else {
+      setVoiceAutoStatus('未听清内容，请重试', 'warn');
+      toast('没有听清说话内容，请靠近话筒再说一次', 'error');
+    }
+  }
+
+  async function handleHttpAudioCaptureFile(file) {
+    if (!file) return;
+    if (voiceHold.isTranscribing) {
+      toast('正在识别上一段语音，请稍候...');
+      return;
+    }
+    voiceHold.isTranscribing = true;
+    showVoiceWaveOverlay('processing');
+    setVoiceAutoStatus('正在解码并识别录音...', '');
+    try {
+      const { blob, durationSec } = await decodeAudioFileToWav16k(file);
+      await transcribeWavBlob(blob, durationSec);
+    } catch (err) {
+      hideVoiceWaveOverlay();
+      setVoiceAutoStatus('识别失败，请重试', 'warn');
+      toast(err.message || '录音识别失败，请重试', 'error');
+    } finally {
+      voiceHold.isTranscribing = false;
+    }
   }
 
   async function finishHoldVoiceRecording() {
@@ -1531,31 +1699,7 @@
 
     try {
       const { blob, durationSec } = await rec.stop();
-      if (!blob || durationSec < 0.35) {
-        hideVoiceWaveOverlay();
-        setVoiceAutoStatus('长按话筒说话 · 自动识别');
-        toast('说话时间太短，请长按悬浮话筒说话');
-        return;
-      }
-
-      const fd = new FormData();
-      fd.append('audio', blob, 'patrol.wav');
-      const res = await api('/api/asr', { method: 'POST', body: fd, timeoutMs: 20000 });
-      hideVoiceWaveOverlay();
-
-      if (res.tooQuiet) {
-        setVoiceAutoStatus('未收到清晰声音，请靠近重试', 'warn');
-        toast('麦克风几乎没收到声音，请靠近话筒重新长按说话', 'error');
-      } else if (res.text) {
-        const ta = $('#voiceInput');
-        ta.value = ta.value ? `${ta.value}\n${res.text}` : res.text;
-        openVoiceDrawer({ focusInput: false });
-        toast(`已识别（${res.elapsedMs}ms）：${res.text}`, 'success');
-        await runVoiceParse({ silent: false });
-      } else {
-        setVoiceAutoStatus('未听清内容，请重试', 'warn');
-        toast('没有听清说话内容，请靠近话筒再说一次', 'error');
-      }
+      await transcribeWavBlob(blob, durationSec);
     } catch (err) {
       hideVoiceWaveOverlay();
       setVoiceAutoStatus('识别失败，请重试', 'warn');
@@ -1568,6 +1712,33 @@
   function bindVoiceFabGestures() {
     const fab = $('#voiceFabToggle');
     if (!fab) return;
+
+    // Bind HTTP/WeChat fallback native audio capture & rescue buttons
+    $('#httpAudioCaptureInput')?.addEventListener('change', e => {
+      const file = e.target?.files?.[0];
+      if (file) handleHttpAudioCaptureFile(file);
+      if (e.target) e.target.value = '';
+    });
+
+    $('#micHttpsTip')?.addEventListener('click', e => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      if (btn.dataset.action === 'http-audio-capture') {
+        triggerHttpAudioCapture();
+      } else if (btn.dataset.action === 'copy-insecure-origin') {
+        copyTextSafe(location.origin).then(ok => {
+          toast(ok ? `已复制 ${location.origin}，粘贴到 Chrome/Edge flags 即可` : `请手动复制：${location.origin}`, ok ? 'success' : 'info');
+        });
+      }
+    });
+
+    $('#asrStatusPill')?.addEventListener('click', () => checkAndWarmupAsrStatus());
+    $('#asrStatusPill')?.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        checkAndWarmupAsrStatus();
+      }
+    });
 
     fab.addEventListener('contextmenu', e => e.preventDefault());
     document.addEventListener('visibilitychange', () => {
@@ -2319,7 +2490,7 @@
       if (modeTabs) {
         modeTabs.classList.toggle('hidden', Boolean(net.publicUrl) || !net.httpsQrDataUrl);
       }
-      renderQrMode(location.protocol === 'https:' && net.httpsQrDataUrl ? 'https' : 'http');
+      renderQrMode(net.httpsQrDataUrl ? 'https' : 'http');
       const rows = [];
       if (net.publicUrl) {
         rows.push({ label: '24 小时云服务器访问地址（全网免 VPN · 推荐收藏）', url: net.publicUrl });
