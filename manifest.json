@@ -1,7 +1,7 @@
 {
-  "version": "1.0.18",
-  "notes": "1. 巡堂登记内换课严格为一次性（绝不影响下周课表），并去掉老师姓名后的“调”字记号；2. “查上课老师”改名为“课表”并新增“+ 添加新老师”按钮，登记/换课卡片也支持随时一键保存新老师；3. 新增“全校课表”页面（按班级/按老师查看周一至周五全周课表，支持长期换课调课，上传新学期课表后自动同步）；4. 导出图片表头最后一栏仅显示“等第”二字。",
-  "updatedAt": "2026-12-24T14:43:33.235Z",
+  "version": "1.0.19",
+  "notes": "1. 悬浮语音按钮改为长按直接录音说话（支持上滑取消），页面底部同步显示实时动态声浪波动条；2. 精简语音速记弹出框：移除说话按钮、播放按钮与识别按钮，改为自动识别；3. 修复局域网 HTTP 无法调用麦克风与离线语音引擎启动竞态问题，新增一键切换 HTTPS 语音版入口及证书 IP 自动刷新。",
+  "updatedAt": "2026-12-25T01:29:54.710Z",
   "files": [
     {
       "path": "package.json",
@@ -10,23 +10,23 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "343267498e78445bcf41621a57365678c3e24afee2579f6f3ff95763cee90240",
-      "size": 127333
+      "sha256": "c911b147901bb2fd973434e2313c84284b48d58e191043c004c0707f8d281ad3",
+      "size": 143739
     },
     {
       "path": "public/index.html",
-      "sha256": "33c591eb95e4611fbf165c3d712eb60c4e8a6049ac20936e1f6f0b6ff6c540cc",
-      "size": 40792
+      "sha256": "5fbc4548b83691f7f94daec94ee3862b8c9defe5c6de03545172e469ff491429",
+      "size": 41038
     },
     {
       "path": "public/styles.css",
-      "sha256": "28213bcb0733248a8ec860a2f5f8b583130811e2e8f27eb92a58fe0e565bcf0b",
-      "size": 43668
+      "sha256": "c403332cccd7ea49b709160e5f2ce3127da033788ab31941d5efd5e91757c322",
+      "size": 49085
     },
     {
       "path": "src/asr.js",
-      "sha256": "d187c12714ab9263360007fe8cfa959374d5998c33e7a4e99126309f6c3266cf",
-      "size": 9497
+      "sha256": "eea0a1bd456b80fb4f43ff83cbe6d355c16c233fba9cedddd0fff3e2b318e803",
+      "size": 9995
     },
     {
       "path": "src/constants.js",
@@ -50,13 +50,13 @@
     },
     {
       "path": "src/httpsHelper.js",
-      "sha256": "dc62dc49d6b2cf65b43e4e05008d7643914848231f0240f316b8c49ae288b3cb",
-      "size": 1694
+      "sha256": "0ca5bac12b3a9edb3169b58fe0a9253851938509739ee84bfd77821cc476eb48",
+      "size": 2145
     },
     {
       "path": "src/server.js",
-      "sha256": "50ace3bf2452838b2810a4987bb8e35b7fac2c70b5dc098d222986bb192c22d4",
-      "size": 40143
+      "sha256": "508e187323a814a0ad5b25d7e4de127fb80c520b2401c4002e027e44e551298c",
+      "size": 40963
     },
     {
       "path": "src/teacherMatcher.js",
@@ -80,8 +80,8 @@
     },
     {
       "path": "start.js",
-      "sha256": "f1a002ff9ea240bf49635264b2a486ec198014a6517433f554bd7e1ae2ecae4e",
-      "size": 8702
+      "sha256": "c49de4f30068d799c20d673f44e3e47d86218712654b5ced9a487863b5c48928",
+      "size": 8736
     },
     {
       "path": "使用说明.md",

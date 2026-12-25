@@ -3,7 +3,7 @@ const path = require('path');
 const { spawnSync, spawn } = require('child_process');
 
 const rootDir = __dirname;
-const requiredPackages = ['express', 'ws', 'sql.js', 'exceljs', 'multer', 'qrcode', 'pinyin-pro'];
+const requiredPackages = ['express', 'ws', 'sql.js', 'exceljs', 'multer', 'qrcode', 'pinyin-pro', 'selfsigned', 'sherpa-onnx-node'];
 const missing = requiredPackages.filter(pkg => !fs.existsSync(path.join(rootDir, 'node_modules', pkg)));
 
 console.log('============================================================');

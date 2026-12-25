@@ -174,13 +174,20 @@ async function getNetworkInfo() {
   const ips = getLanIps();
   const primaryHttpUrl = ips.length > 0 ? ips[0].url : `http://localhost:${activePort}`;
   const primaryHttpsUrl = (ips.length > 0 && ips[0].httpsUrl) ? ips[0].httpsUrl : null;
-  // Always use clean HTTP URL for QR code to avoid scary self-signed HTTPS browser danger warnings!
+  // Default QR uses clean HTTP URL; also provide HTTPS QR for LAN/mobile hold-to-talk microphone access
   const qrTarget = primaryHttpUrl;
   const qrDataUrl = await QRCode.toDataURL(qrTarget, {
     width: 240,
     margin: 2,
     color: { dark: '#14213d', light: '#ffffff' }
   });
+  const httpsQrDataUrl = primaryHttpsUrl
+    ? await QRCode.toDataURL(primaryHttpsUrl, {
+        width: 240,
+        margin: 2,
+        color: { dark: '#145c75', light: '#ffffff' }
+      })
+    : null;
   return {
     port: activePort,
     httpsPort: activeHttpsPort,
@@ -189,7 +196,8 @@ async function getNetworkInfo() {
     primaryHttpsUrl,
     qrTarget,
     lanAddresses: ips,
-    qrDataUrl
+    qrDataUrl,
+    httpsQrDataUrl
   };
 }
 
@@ -1094,21 +1102,30 @@ setInterval(() => {
   }
 }, 60 * 1000);
 
-function startHttpsServer() {
+function startHttpsServer(portToTry = BASE_HTTPS_PORT, maxPort = BASE_HTTPS_PORT + 5) {
   return new Promise(async resolve => {
     try {
       const creds = await getOrCreateLocalCert();
-      httpsServer = https.createServer(creds, app);
-      attachWsUpgrade(httpsServer);
-      httpsServer.once('error', () => {
-        activeHttpsPort = null;
-        resolve();
-      });
-      httpsServer.listen(BASE_HTTPS_PORT, HOST, () => {
-        activeHttpsPort = BASE_HTTPS_PORT;
-        resolve();
-      });
-    } catch {
+      const tryListen = port => {
+        httpsServer = https.createServer(creds, app);
+        attachWsUpgrade(httpsServer);
+        httpsServer.once('error', err => {
+          if (err.code === 'EADDRINUSE' && port < maxPort) {
+            tryListen(port + 1);
+            return;
+          }
+          console.warn(`[HTTPS] 语音 HTTPS 端口 ${port} 启动失败：${err.message}`);
+          activeHttpsPort = null;
+          resolve();
+        });
+        httpsServer.listen(port, HOST, () => {
+          activeHttpsPort = port;
+          resolve();
+        });
+      };
+      tryListen(portToTry);
+    } catch (err) {
+      console.warn(`[HTTPS] 本地语音证书初始化失败：${err.message}`);
       activeHttpsPort = null;
       resolve();
     }
@@ -1145,7 +1162,10 @@ function listenWithFallback(portToTry, maxPort, retriedBase = false) {
     console.log(`  本机访问：${localUrl}`);
     if (ips.length > 0) {
       ips.forEach(item => {
-        console.log(`  手机/局域网访问 (${item.iface})：${item.url}`);
+        console.log(`  局域网访问 (${item.iface})：${item.url}`);
+        if (item.httpsUrl) {
+          console.log(`  局域网语音版 HTTPS (${item.iface})：${item.httpsUrl}  ← 长按悬浮语音请用此地址`);
+        }
       });
     }
     console.log('  提示：请【最小化】此黑色窗口（不要点右上角 × 关闭），关闭窗口网页会停止运行！');

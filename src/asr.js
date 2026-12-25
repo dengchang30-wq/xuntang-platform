@@ -39,27 +39,41 @@ function findBestModelCandidate() {
   return null;
 }
 
+function clearFailedSherpaCache() {
+  for (const key of Object.keys(require.cache)) {
+    if (key.includes('sherpa-onnx')) {
+      delete require.cache[key];
+    }
+  }
+}
+
 function getAsrStatus() {
   const best = activeCandidate || findBestModelCandidate();
+  const staleMissingModelErr = Boolean(best && loadError && String(loadError.message || '').includes('未找到本地离线语音模型'));
+  if (staleMissingModelErr) loadError = null;
   return {
     ready: Boolean(recognizer),
     modelExists: Boolean(best),
     modelId: best ? best.id : null,
     loading: isLoading,
     error: loadError ? loadError.message : null,
-    engine: best ? best.label : '未检测到本地语音模型'
+    engine: best ? best.label : '未检测到本地语音模型（后台下载中）'
   };
 }
 
 function initRecognizer() {
   if (recognizer) return recognizer;
-  if (loadError) throw loadError;
   const best = findBestModelCandidate();
   if (!best) {
-    throw new Error('未找到本地离线语音模型文件，请确认 models 目录完整');
+    const err = new Error('离线语音模型尚未就绪（后台正在下载，请稍候重试）');
+    loadError = err;
+    throw err;
   }
   isLoading = true;
   try {
+    if (loadError) {
+      clearFailedSherpaCache();
+    }
     sherpaOnnx = require('sherpa-onnx-node');
     const t0 = Date.now();
     const modelConfig = best.type === 'senseVoice'
@@ -92,10 +106,12 @@ function initRecognizer() {
       modelConfig
     });
     activeCandidate = best;
+    loadError = null;
     console.log(`[ASR] ${best.label} 已就绪（耗时 ${Date.now() - t0} ms）`);
     return recognizer;
   } catch (err) {
     loadError = err;
+    clearFailedSherpaCache();
     console.error('[ASR] 离线语音引擎加载失败：', err.message);
     throw err;
   } finally {
