@@ -71,30 +71,78 @@ async function downloadFileWithProgress(url, destPath, label) {
   }
 }
 
+function isValidFile(filePath, minBytes, rejectHtml = false) {
+  try {
+    if (!fs.existsSync(filePath)) return false;
+    const st = fs.statSync(filePath);
+    if (!st.isFile() || st.size < minBytes) return false;
+    if (rejectHtml) {
+      const fd = fs.openSync(filePath, 'r');
+      const head = Buffer.alloc(64);
+      fs.readSync(fd, head, 0, 64, 0);
+      fs.closeSync(fd);
+      const text = head.toString('utf8').trim().toLowerCase();
+      if (text.startsWith('<!doctype') || text.startsWith('<html')) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getInstalledSherpaVersion() {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'node_modules', 'sherpa-onnx-node', 'package.json'), 'utf8'));
+    if (pkg && pkg.version) return pkg.version;
+  } catch {}
+  return '2.0.4';
+}
+
+function getWindowsSherpaPkgName() {
+  if (process.arch === 'arm64') return 'sherpa-onnx-win-arm64';
+  if (process.arch === 'ia32') return 'sherpa-onnx-win-ia32';
+  return 'sherpa-onnx-win-x64';
+}
+
 async function ensureWindowsVoicePack() {
   const svDir = path.join(rootDir, 'models', 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09');
   const svModel = path.join(svDir, 'model.int8.onnx');
   const svTokens = path.join(svDir, 'tokens.txt');
   const pfModel = path.join(rootDir, 'models', 'sherpa-onnx-paraformer-zh-small-2024-03-09', 'model.int8.onnx');
-  const winBinPath = path.join(rootDir, 'node_modules', 'sherpa-onnx-win-x64', 'sherpa-onnx.node');
+  const winPkgName = getWindowsSherpaPkgName();
+  const winBinPath = path.join(rootDir, 'node_modules', winPkgName, 'sherpa-onnx.node');
+  const sherpaVer = getInstalledSherpaVersion();
 
-  // 1. Ensure Windows x64 sherpa-onnx binary via Alibaba npmmirror (China CDN, no VPN!)
-  if (process.platform === 'win32' && !fs.existsSync(winBinPath)) {
-    console.log('[首次配置 1/2] 正在通过国内阿里镜像安装 Windows 离线语音组件（免 VPN，约 9MB）...');
-    const res = spawnSync('npm install --no-save --no-package-lock sherpa-onnx-win-x64@2.0.4 --registry=https://registry.npmmirror.com', {
+  let binReady = process.platform !== 'win32' || isValidFile(winBinPath, 100 * 1024);
+
+  // 1. Ensure Windows sherpa-onnx native binary matching exact sherpa-onnx-node version via Alibaba npmmirror (China CDN, no VPN!)
+  if (process.platform === 'win32' && !binReady) {
+    console.log(`[首次配置 1/2] 正在通过国内阿里镜像安装 Windows 离线语音组件 ${winPkgName}@${sherpaVer}（免 VPN，约 9MB）...`);
+    const res = spawnSync(`npm install --no-save --no-package-lock ${winPkgName}@${sherpaVer} --registry=https://registry.npmmirror.com`, {
       cwd: rootDir,
       stdio: 'inherit',
       shell: true
     });
-    if (res.status !== 0) {
-      console.log('[提示] 语音组件暂未安装成功（不影响表格/查老师/导出正常使用），下次启动会自动重试。\n');
+    binReady = res.status === 0 && isValidFile(winBinPath, 100 * 1024);
+    if (!binReady) {
+      console.log('[提示] 语音组件暂未安装成功（不影响表格/查老师/导出正常使用），后台将自动重试。\n');
     } else {
       console.log('[完成] Windows 离线语音组件已就绪！\n');
     }
   }
 
+  // Clean up corrupted/truncated partial files before checking
+  if (fs.existsSync(svTokens) && !isValidFile(svTokens, 10 * 1024, true)) {
+    try { fs.unlinkSync(svTokens); } catch {}
+  }
+  if (fs.existsSync(svModel) && !isValidFile(svModel, 50 * 1024 * 1024)) {
+    try { fs.unlinkSync(svModel); } catch {}
+  }
+
+  let modelReady = isValidFile(svModel, 50 * 1024 * 1024) && isValidFile(svTokens, 10 * 1024, true);
+
   // 2. Ensure upgraded SenseVoiceSmall-int8 (226MB, anti-noise & dialect robust, zero hallucination on silence)
-  if (!fs.existsSync(svModel) || !fs.existsSync(svTokens)) {
+  if (!modelReady) {
     console.log('[首次配置 2/2] 正在通过阿里云魔搭国内高速镜像升级高精度离线中文语音模型 SenseVoiceSmall（约 226MB，抗噪/方言更准，仅下载这一次）...');
     const svMirrors = [
       {
@@ -111,17 +159,24 @@ async function ensureWindowsVoicePack() {
       }
     ];
 
-    let ok = false;
     for (const m of svMirrors) {
       try {
         console.log(`  尝试节点：${m.name}...`);
-        if (!fs.existsSync(svTokens)) {
+        if (!isValidFile(svTokens, 10 * 1024, true)) {
           await downloadFileWithProgress(`${m.base}/tokens.txt`, svTokens, '词表 tokens.txt');
+          if (!isValidFile(svTokens, 10 * 1024, true)) {
+            try { fs.unlinkSync(svTokens); } catch {}
+            throw new Error('下载到的 tokens.txt 不完整');
+          }
         }
-        if (!fs.existsSync(svModel)) {
+        if (!isValidFile(svModel, 50 * 1024 * 1024)) {
           await downloadFileWithProgress(`${m.base}/model.int8.onnx`, svModel, 'SenseVoice 高精度模型');
+          if (!isValidFile(svModel, 50 * 1024 * 1024)) {
+            try { fs.unlinkSync(svModel); } catch {}
+            throw new Error('下载到的 model.int8.onnx 不完整');
+          }
         }
-        ok = true;
+        modelReady = true;
         console.log('[完成] SenseVoiceSmall 高精度离线语音模型已就绪，以后永久免费离线可用！\n');
         break;
       } catch (err) {
@@ -129,14 +184,32 @@ async function ensureWindowsVoicePack() {
       }
     }
 
-    if (!ok) {
-      if (fs.existsSync(pfModel)) {
-        console.log('[提示] 高精度模型暂未下载完成，本次先使用已有的本地模型（手机/电脑输入法语音也随时可用），下次启动会自动续下。\n');
+    if (!modelReady) {
+      if (isValidFile(pfModel, 20 * 1024 * 1024)) {
+        console.log('[提示] 高精度模型暂未下载完成，本次先使用已有的本地模型，后台会自动续下。\n');
       } else {
-        console.log('[提示] 离线语音模型暂未下载完成（巡堂表格、查老师、输入法语音、自动反馈与 Excel 导出均已可正常使用），下次启动会自动续下。\n');
+        console.log('[提示] 离线语音模型暂未下载完成（巡堂表格、查老师、自动反馈与 Excel 导出均已可正常使用），后台会自动重试。\n');
       }
     }
   }
+
+  return binReady && modelReady;
+}
+
+function scheduleVoicePackAutoHeal(attempt = 0) {
+  const retryDelaysMs = [30 * 1000, 2 * 60 * 1000, 5 * 60 * 1000];
+  ensureWindowsVoicePack()
+    .then(allReady => {
+      if (!allReady && attempt < retryDelaysMs.length) {
+        const delay = retryDelaysMs[attempt];
+        setTimeout(() => scheduleVoicePackAutoHeal(attempt + 1), delay);
+      }
+    })
+    .catch(() => {
+      if (attempt < retryDelaysMs.length) {
+        setTimeout(() => scheduleVoicePackAutoHeal(attempt + 1), retryDelaysMs[attempt]);
+      }
+    });
 }
 
 async function autoSyncOnStartup() {
@@ -165,6 +238,17 @@ async function autoSyncOnStartup() {
 
 let firstLaunch = true;
 
+function ensureMissingDepsQuietly() {
+  const stillMissing = requiredPackages.filter(pkg => !fs.existsSync(path.join(rootDir, 'node_modules', pkg)));
+  if (stillMissing.length === 0) return;
+  console.log(`[依赖自检] 补装缺少的运行组件 (${stillMissing.join(', ')})...`);
+  spawnSync('npm install --no-package-lock --registry=https://registry.npmmirror.com', {
+    cwd: rootDir,
+    stdio: 'inherit',
+    shell: true
+  });
+}
+
 function launchServer() {
   const child = spawn(process.execPath, [path.join(rootDir, 'src', 'server.js')], {
     cwd: rootDir,
@@ -180,6 +264,7 @@ function launchServer() {
   child.on('exit', code => {
     if (code === 42) {
       console.log('\n[同步更新] 检测到已完成在线同步更新，正在重启服务（保持端口不变）...\n');
+      ensureMissingDepsQuietly();
       setTimeout(launchServer, 1200);
     } else {
       process.exit(code || 0);
@@ -201,6 +286,6 @@ function launchServer() {
   console.log('[启动中] 正在立即启动本地服务，就绪后会自动打开浏览器...');
   console.log('[提示] 保持此黑色窗口开启即可，关闭窗口将停止服务。\n');
   launchServer();
-  // Download/upgrade offline voice model quietly in the background without blocking website startup
-  ensureWindowsVoicePack().catch(() => {});
+  // Download/verify offline voice model quietly in the background with automatic retry on campus Wi-Fi blips
+  scheduleVoicePackAutoHeal(0);
 })();

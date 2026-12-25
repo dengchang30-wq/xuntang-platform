@@ -319,20 +319,37 @@
   }
 
   async function api(url, options = {}) {
-    const opts = { ...options };
+    const { timeoutMs = 0, ...rest } = options;
+    const opts = { ...rest };
     if (opts.body && !(opts.body instanceof FormData) && typeof opts.body !== 'string') {
       opts.headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
       opts.body = JSON.stringify(opts.body);
     }
-    const res = await fetch(url, opts);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.error || `请求失败 (${res.status})`);
-      err.data = data;
-      err.status = res.status;
-      throw err;
+    let ctrl = null;
+    let timer = null;
+    if (timeoutMs > 0 && typeof AbortController !== 'undefined' && !opts.signal) {
+      ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      timer = setTimeout(() => ctrl.abort(), timeoutMs);
     }
-    return data;
+    try {
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || `请求失败 (${res.status})`);
+        err.data = data;
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    } catch (err) {
+      if (err && err.name === 'AbortError') {
+        throw new Error('网络超时，请重新长按说话重试');
+      }
+      throw err;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   function parseDateWeekday(dateStr) {
@@ -428,6 +445,25 @@
       tipEl.innerHTML = `<span>浏览器未授权麦克风（请在地址栏左侧允许麦克风权限），也可直接点上方输入框使用键盘语音键，说完自动识别。</span>`;
     }
     tipEl.classList.remove('hidden');
+  }
+
+  function maybeShowHttpVoiceBanner() {
+    if (window.isSecureContext || location.protocol === 'https:') return;
+    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return;
+    if (!state.network?.httpsPort) return;
+    if ($('#httpVoiceNoticeBanner')) return;
+    const httpsUrl = getHttpsVoiceUrl();
+    if (!httpsUrl) return;
+    const bar = document.createElement('div');
+    bar.id = 'httpVoiceNoticeBanner';
+    bar.style.cssText = 'background:#145c75;color:#fff;padding:7px 14px;font-size:12.5px;display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;';
+    bar.innerHTML = `
+      <span>🎤 当前为普通 HTTP 网页，浏览器会禁用麦克风；切换到 HTTPS 语音版即可长按悬浮按钮说话</span>
+      <a href="${escapeHtml(httpsUrl)}" style="background:#fff;color:#145c75;text-decoration:none;border-radius:6px;padding:3px 10px;font-weight:700;font-size:12px">一键切换 HTTPS 语音版</a>
+      <button type="button" id="btnDismissHttpVoiceBanner" aria-label="关闭提示" style="background:transparent;border:none;color:rgba(255,255,255,.82);cursor:pointer;font-size:14px;padding:0 4px">✕</button>
+    `;
+    document.body.prepend(bar);
+    $('#btnDismissHttpVoiceBanner')?.addEventListener('click', () => bar.remove());
   }
 
   function updateAsrStatusDot(asrInfo) {
@@ -626,6 +662,7 @@
       $('#schoolTitle').textContent = `${state.settings.schoolName} · 课堂巡查协作平台`;
 
       updateAsrStatusDot(state.asr);
+      maybeShowHttpVoiceBanner();
       if (state.asr && !state.asr.modelExists) {
         let pollAttempts = 0;
         const asrPollTimer = setInterval(async () => {
@@ -1285,10 +1322,12 @@
   const voiceHold = {
     HOLD_DELAY_MS: 180,
     CANCEL_SLIDE_PX: 64,
+    MAX_RECORD_MS: 60000,
     pressActive: false,
     pointerId: null,
     startY: 0,
     holdTimer: null,
+    maxDurationTimer: null,
     isStarting: false,
     isRecording: false,
     cancelPendingStart: false,
@@ -1297,10 +1336,36 @@
     preCreatedCtx: null
   };
 
+  function clearVoiceHoldTimers() {
+    if (voiceHold.holdTimer) {
+      clearTimeout(voiceHold.holdTimer);
+      voiceHold.holdTimer = null;
+    }
+    if (voiceHold.maxDurationTimer) {
+      clearTimeout(voiceHold.maxDurationTimer);
+      voiceHold.maxDurationTimer = null;
+    }
+  }
+
   function closePreCreatedCtx() {
     if (voiceHold.preCreatedCtx) {
       try { voiceHold.preCreatedCtx.close().catch(() => {}); } catch {}
       voiceHold.preCreatedCtx = null;
+    }
+  }
+
+  function abortActiveHoldIfInterrupted() {
+    clearVoiceHoldTimers();
+    closePreCreatedCtx();
+    const fab = $('#voiceFabToggle');
+    voiceHold.pressActive = false;
+    voiceHold.pointerId = null;
+    fab?.classList.remove('is-pressing');
+    if (voiceHold.isStarting) {
+      voiceHold.cancelPendingStart = true;
+    }
+    if (voiceHold.isRecording) {
+      cancelHoldVoiceRecording(true);
     }
   }
 
@@ -1347,6 +1412,16 @@
         return;
       }
 
+      // Guard against OS/phone call interrupting the audio track mid-recording
+      const audioTrack = rec.stream?.getAudioTracks?.()[0];
+      if (audioTrack) {
+        audioTrack.addEventListener('ended', () => {
+          if (state.patrolRecorder === rec && voiceHold.isRecording) {
+            finishHoldVoiceRecording();
+          }
+        }, { once: true });
+      }
+
       state.patrolRecorder = rec;
       voiceHold.isStarting = false;
       voiceHold.isRecording = true;
@@ -1354,6 +1429,17 @@
       fab?.classList.add('recording');
       showVoiceWaveOverlay(voiceHold.isSlidingToCancel ? 'cancelling' : 'recording');
       startWaveAnimationLoop();
+
+      // Safety cap at 60s so recording never runs away indefinitely
+      if (voiceHold.maxDurationTimer) clearTimeout(voiceHold.maxDurationTimer);
+      voiceHold.maxDurationTimer = setTimeout(() => {
+        voiceHold.maxDurationTimer = null;
+        if (voiceHold.isRecording) {
+          voiceHold.pressActive = false;
+          toast('单次录音已达 60 秒，正在自动识别...', 'info');
+          finishHoldVoiceRecording();
+        }
+      }, voiceHold.MAX_RECORD_MS);
     } catch (err) {
       voiceHold.isStarting = false;
       voiceHold.isRecording = false;
@@ -1371,7 +1457,8 @@
     }
   }
 
-  function cancelHoldVoiceRecording() {
+  function cancelHoldVoiceRecording(silent = false) {
+    clearVoiceHoldTimers();
     const fab = $('#voiceFabToggle');
     voiceHold.isRecording = false;
     voiceHold.isSlidingToCancel = false;
@@ -1381,10 +1468,11 @@
       state.patrolRecorder = null;
     }
     hideVoiceWaveOverlay();
-    toast('已取消本次录音');
+    if (!silent) toast('已取消本次录音');
   }
 
   async function finishHoldVoiceRecording() {
+    clearVoiceHoldTimers();
     const fab = $('#voiceFabToggle');
     voiceHold.isRecording = false;
     voiceHold.isSlidingToCancel = false;
@@ -1413,7 +1501,7 @@
 
       const fd = new FormData();
       fd.append('audio', blob, 'patrol.wav');
-      const res = await api('/api/asr', { method: 'POST', body: fd });
+      const res = await api('/api/asr', { method: 'POST', body: fd, timeoutMs: 20000 });
       hideVoiceWaveOverlay();
 
       if (res.tooQuiet) {
@@ -1443,6 +1531,11 @@
     if (!fab) return;
 
     fab.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) abortActiveHoldIfInterrupted();
+    });
+    window.addEventListener('pagehide', abortActiveHoldIfInterrupted);
+    window.addEventListener('blur', abortActiveHoldIfInterrupted);
 
     fab.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -1498,10 +1591,7 @@
     const handleRelease = (e, isCancelledEvent = false) => {
       if (!voiceHold.pressActive || e.pointerId !== voiceHold.pointerId) return;
       try { fab.releasePointerCapture(e.pointerId); } catch {}
-      if (voiceHold.holdTimer) {
-        clearTimeout(voiceHold.holdTimer);
-        voiceHold.holdTimer = null;
-      }
+      clearVoiceHoldTimers();
       voiceHold.pressActive = false;
       voiceHold.pointerId = null;
       fab.classList.remove('is-pressing');

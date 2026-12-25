@@ -10,7 +10,8 @@ const MODEL_CANDIDATES = [
     label: 'SenseVoiceSmall 高精度离线中文识别（抗噪/方言/免VPN）',
     dir: path.join(MODELS_ROOT, 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09'),
     modelFile: 'model.int8.onnx',
-    tokensFile: 'tokens.txt'
+    tokensFile: 'tokens.txt',
+    minModelBytes: 50 * 1024 * 1024
   },
   {
     id: 'paraformer-small',
@@ -18,7 +19,8 @@ const MODEL_CANDIDATES = [
     label: 'Paraformer-zh 轻量离线中文识别（免费免VPN）',
     dir: path.join(MODELS_ROOT, 'sherpa-onnx-paraformer-zh-small-2024-03-09'),
     modelFile: 'model.int8.onnx',
-    tokensFile: 'tokens.txt'
+    tokensFile: 'tokens.txt',
+    minModelBytes: 20 * 1024 * 1024
   }
 ];
 
@@ -28,15 +30,34 @@ let activeCandidate = null;
 let loadError = null;
 let isLoading = false;
 
-function findBestModelCandidate() {
+function isValidModelFiles(mf, tf, minModelBytes) {
+  try {
+    if (!fs.existsSync(mf) || !fs.existsSync(tf)) return false;
+    const mStat = fs.statSync(mf);
+    const tStat = fs.statSync(tf);
+    if (!mStat.isFile() || mStat.size < minModelBytes) return false;
+    if (!tStat.isFile() || tStat.size < 10 * 1024) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function findValidModelCandidates() {
+  const valid = [];
   for (const c of MODEL_CANDIDATES) {
     const mf = path.join(c.dir, c.modelFile);
     const tf = path.join(c.dir, c.tokensFile);
-    if (fs.existsSync(mf) && fs.existsSync(tf)) {
-      return { ...c, modelPath: mf, tokensPath: tf };
+    if (isValidModelFiles(mf, tf, c.minModelBytes || 10 * 1024 * 1024)) {
+      valid.push({ ...c, modelPath: mf, tokensPath: tf });
     }
   }
-  return null;
+  return valid;
+}
+
+function findBestModelCandidate() {
+  const list = findValidModelCandidates();
+  return list.length > 0 ? list[0] : null;
 }
 
 function clearFailedSherpaCache() {
@@ -49,7 +70,7 @@ function clearFailedSherpaCache() {
 
 function getAsrStatus() {
   const best = activeCandidate || findBestModelCandidate();
-  const staleMissingModelErr = Boolean(best && loadError && String(loadError.message || '').includes('未找到本地离线语音模型'));
+  const staleMissingModelErr = Boolean(best && loadError && String(loadError.message || '').includes('离线语音模型尚未就绪'));
   if (staleMissingModelErr) loadError = null;
   return {
     ready: Boolean(recognizer),
@@ -63,8 +84,8 @@ function getAsrStatus() {
 
 function initRecognizer() {
   if (recognizer) return recognizer;
-  const best = findBestModelCandidate();
-  if (!best) {
+  const candidates = findValidModelCandidates();
+  if (candidates.length === 0) {
     const err = new Error('离线语音模型尚未就绪（后台正在下载，请稍候重试）');
     loadError = err;
     throw err;
@@ -75,40 +96,49 @@ function initRecognizer() {
       clearFailedSherpaCache();
     }
     sherpaOnnx = require('sherpa-onnx-node');
-    const t0 = Date.now();
-    const modelConfig = best.type === 'senseVoice'
-      ? {
-          senseVoice: {
-            model: best.modelPath,
-            language: 'zh',
-            useInverseTextNormalization: 1
-          },
-          tokens: best.tokensPath,
-          numThreads: 2,
-          provider: 'cpu',
-          debug: 0
-        }
-      : {
-          paraformer: {
-            model: best.modelPath
-          },
-          tokens: best.tokensPath,
-          numThreads: 2,
-          provider: 'cpu',
-          debug: 0
-        };
+    let lastErr = null;
+    for (const candidate of candidates) {
+      try {
+        const t0 = Date.now();
+        const modelConfig = candidate.type === 'senseVoice'
+          ? {
+              senseVoice: {
+                model: candidate.modelPath,
+                language: 'zh',
+                useInverseTextNormalization: 1
+              },
+              tokens: candidate.tokensPath,
+              numThreads: 2,
+              provider: 'cpu',
+              debug: 0
+            }
+          : {
+              paraformer: {
+                model: candidate.modelPath
+              },
+              tokens: candidate.tokensPath,
+              numThreads: 2,
+              provider: 'cpu',
+              debug: 0
+            };
 
-    recognizer = new sherpaOnnx.OfflineRecognizer({
-      featConfig: {
-        sampleRate: 16000,
-        featureDim: 80
-      },
-      modelConfig
-    });
-    activeCandidate = best;
-    loadError = null;
-    console.log(`[ASR] ${best.label} 已就绪（耗时 ${Date.now() - t0} ms）`);
-    return recognizer;
+        recognizer = new sherpaOnnx.OfflineRecognizer({
+          featConfig: {
+            sampleRate: 16000,
+            featureDim: 80
+          },
+          modelConfig
+        });
+        activeCandidate = candidate;
+        loadError = null;
+        console.log(`[ASR] ${candidate.label} 已就绪（耗时 ${Date.now() - t0} ms）`);
+        return recognizer;
+      } catch (candidateErr) {
+        lastErr = candidateErr;
+        console.warn(`[ASR] 候选模型 ${candidate.id} 加载失败，尝试回退：`, candidateErr.message);
+      }
+    }
+    throw lastErr || new Error('所有本地语音模型加载均失败');
   } catch (err) {
     loadError = err;
     clearFailedSherpaCache();

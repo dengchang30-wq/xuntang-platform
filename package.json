@@ -4,7 +4,8 @@
   "description": "株洲市二中莲花中学 课堂巡查协作平台（四人实时巡堂、手机语音速记、课表老师检索、自动反馈与Excel导出）",
   "main": "src/server.js",
   "scripts": {
-    "start": "node src/server.js"
+    "start": "node src/server.js",
+    "test": "node src/voiceSelfTest.js"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
@@ -13,7 +14,7 @@
     "pinyin-pro": "^3.29.5",
     "qrcode": "^1.5.4",
     "selfsigned": "^5.5.0",
-    "sherpa-onnx-node": "^2.0.4",
+    "sherpa-onnx-node": "2.0.4",
     "sql.js": "^1.12.0",
     "ws": "^8.18.0"
   }
