@@ -637,10 +637,18 @@
   }
 
   // ==================== BOOTSTRAP & LOADERS ====================
-  async function init() {
-    bindEvents();
+  function openPasscodeModal() {
+    const modal = $('#passcodeModal');
+    const errEl = $('#passcodeError');
+    if (errEl) errEl.classList.add('hidden');
+    if (modal) modal.classList.remove('hidden');
+    setTimeout(() => $('#passcodeInput')?.focus(), 50);
+  }
+
+  async function bootstrapApp() {
     try {
       const boot = await api('/api/bootstrap');
+      $('#passcodeModal')?.classList.add('hidden');
       state.today = boot.today;
       state.currentDate = boot.today;
       state.weekNum = boot.weekNum;
@@ -703,8 +711,39 @@
         setTimeout(() => silentCheckUpdateBanner(), 1800);
       }
     } catch (err) {
+      if (err.status === 401 || err.data?.code === 'AUTH_REQUIRED') {
+        openPasscodeModal();
+        return;
+      }
       toast(`初始化失败：${err.message}`, 'error');
     }
+  }
+
+  async function init() {
+    bindEvents();
+    $('#passcodeForm')?.addEventListener('submit', async ev => {
+      ev.preventDefault();
+      const input = $('#passcodeInput');
+      const errEl = $('#passcodeError');
+      const btn = $('#btnSubmitPasscode');
+      const passcode = (input?.value || '').trim();
+      if (!passcode) return;
+      if (btn) btn.disabled = true;
+      if (errEl) errEl.classList.add('hidden');
+      try {
+        await api('/api/auth/login', { method: 'POST', body: { passcode } });
+        if (input) input.value = '';
+        await bootstrapApp();
+      } catch (e) {
+        if (errEl) {
+          errEl.textContent = e.message || '口令不正确';
+          errEl.classList.remove('hidden');
+        }
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    });
+    await bootstrapApp();
   }
 
   async function silentCheckUpdateBanner() {
@@ -2252,6 +2291,14 @@
   function renderQrMode(mode = 'http') {
     const net = state.network;
     if (!net) return;
+    if (net.publicUrl) {
+      $('#qrCodeImg').src = net.qrDataUrl;
+      const tip = $('#qrTipText');
+      if (tip) {
+        tip.innerHTML = `当前已部署为 <strong>24 小时云服务器版</strong>，手机微信 / 浏览器扫码随时打开，4G/5G 与校园网通用，直接长按右侧悬浮话筒说话识别！`;
+      }
+      return;
+    }
     const useHttps = mode === 'https' && Boolean(net.httpsQrDataUrl);
     state.qrMode = useHttps ? 'https' : 'http';
     $('#qrCodeImg').src = useHttps ? net.httpsQrDataUrl : net.qrDataUrl;
@@ -2270,16 +2317,20 @@
       state.network = net;
       const modeTabs = $('#qrModeTabs');
       if (modeTabs) {
-        modeTabs.classList.toggle('hidden', !net.httpsQrDataUrl);
+        modeTabs.classList.toggle('hidden', Boolean(net.publicUrl) || !net.httpsQrDataUrl);
       }
       renderQrMode(location.protocol === 'https:' && net.httpsQrDataUrl ? 'https' : 'http');
       const rows = [];
-      if (net.lanAddresses.length > 0) {
+      if (net.publicUrl) {
+        rows.push({ label: '24 小时云服务器访问地址（全网免 VPN · 推荐收藏）', url: net.publicUrl });
+      } else if (net.lanAddresses.length > 0) {
         net.lanAddresses.forEach(i => {
           if (i.httpsUrl) {
             rows.push({ label: 'HTTPS 语音版（支持长按悬浮话筒直接说话）', url: i.httpsUrl });
           }
-          rows.push({ label: '普通 HTTP 局域网直连（无安全警告）', url: i.url });
+          if (i.url) {
+            rows.push({ label: '普通 HTTP 局域网直连（无安全警告）', url: i.url });
+          }
         });
       } else {
         rows.push({ label: '本机访问', url: net.localhostUrl });

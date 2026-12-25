@@ -1,5 +1,6 @@
 const http = require('http');
 const https = require('https');
+const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -57,6 +58,9 @@ function validateSchoolTeacherOrError(teacherInput, { allowAddNewTeacher = false
 
 const BASE_PORT = Number(process.env.PORT || 3000);
 const BASE_HTTPS_PORT = Number(process.env.HTTPS_PORT || 3443);
+const DISABLE_LOCAL_HTTPS = process.env.DISABLE_LOCAL_HTTPS === '1' || process.env.DISABLE_LOCAL_HTTPS === 'true';
+const PUBLIC_URL = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+const ACCESS_PASSCODE = String(process.env.ACCESS_PASSCODE || '').trim();
 let activePort = BASE_PORT;
 let activeHttpsPort = null;
 const HOST = process.env.HOST || '0.0.0.0';
@@ -64,9 +68,117 @@ const HOST = process.env.HOST || '0.0.0.0';
 const VOICES_DIR = path.join(__dirname, '..', 'data', 'voices');
 fs.mkdirSync(VOICES_DIR, { recursive: true });
 
+// Optional cloud access passcode protection (disabled when ACCESS_PASSCODE is empty)
+function getOrCreateAuthSecret() {
+  const secretPath = path.join(__dirname, '..', 'data', '.auth-secret');
+  try {
+    if (fs.existsSync(secretPath)) {
+      const saved = fs.readFileSync(secretPath, 'utf8').trim();
+      if (saved.length >= 32) return saved;
+    }
+  } catch {}
+  const fresh = crypto.randomBytes(32).toString('hex');
+  try {
+    fs.mkdirSync(path.dirname(secretPath), { recursive: true });
+    fs.writeFileSync(secretPath, fresh, { mode: 0o600 });
+  } catch {}
+  return fresh;
+}
+
+const AUTH_SECRET = ACCESS_PASSCODE ? getOrCreateAuthSecret() : '';
+const AUTH_COOKIE_NAME = 'xt_auth';
+const AUTH_COOKIE_MAX_AGE_SEC = 90 * 24 * 60 * 60; // 90 days
+
+function computeAuthToken() {
+  return crypto.createHmac('sha256', AUTH_SECRET).update(`v1:${ACCESS_PASSCODE}`).digest('hex');
+}
+
+function parseCookies(cookieHeader) {
+  const out = {};
+  if (!cookieHeader) return out;
+  for (const part of String(cookieHeader).split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    try { out[k] = decodeURIComponent(v); } catch { out[k] = v; }
+  }
+  return out;
+}
+
+function safeEqualStr(a, b) {
+  const ba = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+function isRequestAuthenticated(req) {
+  if (!ACCESS_PASSCODE) return true;
+  const cookies = parseCookies(req.headers?.cookie);
+  const token = cookies[AUTH_COOKIE_NAME];
+  if (!token) return false;
+  return safeEqualStr(token, computeAuthToken());
+}
+
 const app = express();
+app.set('trust proxy', 1);
 app.use(express.json({ limit: '5mb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
+
+app.get('/api/health', (req, res) => {
+  const asrStatus = asr.getAsrStatus();
+  res.json({
+    ok: true,
+    version: updater.readUpdateConfig().currentVersion || '1.0.0',
+    asrModelExists: asrStatus.modelExists,
+    asrReady: asrStatus.ready,
+    passcodeEnabled: Boolean(ACCESS_PASSCODE),
+    uptimeSec: Math.round(process.uptime())
+  });
+});
+
+app.get('/api/auth/status', (req, res) => {
+  res.json({
+    required: Boolean(ACCESS_PASSCODE),
+    authenticated: isRequestAuthenticated(req)
+  });
+});
+
+app.post('/api/auth/login', (req, res) => {
+  if (!ACCESS_PASSCODE) return res.json({ ok: true, required: false });
+  const input = String(req.body?.passcode || '').trim();
+  if (!safeEqualStr(input, ACCESS_PASSCODE)) {
+    return res.status(401).json({ error: '访问口令不正确，请重新输入' });
+  }
+  const token = computeAuthToken();
+  const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+  const parts = [
+    `${AUTH_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Max-Age=${AUTH_COOKIE_MAX_AGE_SEC}`
+  ];
+  if (isSecure) parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+  res.json({ ok: true, authenticated: true });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.setHeader('Set-Cookie', `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+  res.json({ ok: true });
+});
+
+app.use((req, res, next) => {
+  if (!ACCESS_PASSCODE) return next();
+  if (req.path.startsWith('/api/') || req.path.startsWith('/voices/')) {
+    if (isRequestAuthenticated(req)) return next();
+    return res.status(401).json({ code: 'AUTH_REQUIRED', error: '请先输入本校巡堂访问口令' });
+  }
+  return next();
+});
+
 app.use('/voices', express.static(VOICES_DIR));
 
 const upload = multer({
@@ -84,6 +196,11 @@ const clients = new Map(); // ws -> { teacher, device, connectedAt }
 function attachWsUpgrade(srv) {
   srv.on('upgrade', (request, socket, head) => {
     if (request.url && request.url.startsWith('/ws')) {
+      if (!isRequestAuthenticated(request)) {
+        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+        socket.destroy();
+        return;
+      }
       wss.handleUpgrade(request, socket, head, ws => {
         wss.emit('connection', ws, request);
       });
@@ -171,6 +288,31 @@ function getLanIps() {
 }
 
 async function getNetworkInfo() {
+  if (PUBLIC_URL) {
+    const qrDataUrl = await QRCode.toDataURL(PUBLIC_URL, {
+      width: 240,
+      margin: 2,
+      color: { dark: '#145c75', light: '#ffffff' }
+    });
+    const isHttpsPublic = PUBLIC_URL.startsWith('https://');
+    return {
+      port: activePort,
+      httpsPort: activeHttpsPort,
+      publicUrl: PUBLIC_URL,
+      localhostUrl: `http://localhost:${activePort}`,
+      primaryUrl: PUBLIC_URL,
+      primaryHttpsUrl: isHttpsPublic ? PUBLIC_URL : null,
+      qrTarget: PUBLIC_URL,
+      lanAddresses: [{
+        iface: 'cloud',
+        ip: PUBLIC_URL,
+        url: isHttpsPublic ? '' : PUBLIC_URL,
+        httpsUrl: isHttpsPublic ? PUBLIC_URL : null
+      }],
+      qrDataUrl,
+      httpsQrDataUrl: isHttpsPublic ? qrDataUrl : null
+    };
+  }
   const ips = getLanIps();
   const primaryHttpUrl = ips.length > 0 ? ips[0].url : `http://localhost:${activePort}`;
   const primaryHttpsUrl = (ips.length > 0 && ips[0].httpsUrl) ? ips[0].httpsUrl : null;
@@ -1103,6 +1245,10 @@ setInterval(() => {
 }, 60 * 1000);
 
 function startHttpsServer(portToTry = BASE_HTTPS_PORT, maxPort = BASE_HTTPS_PORT + 5) {
+  if (DISABLE_LOCAL_HTTPS) {
+    activeHttpsPort = null;
+    return Promise.resolve();
+  }
   return new Promise(async resolve => {
     try {
       const creds = await getOrCreateLocalCert();

@@ -770,6 +770,28 @@
     </div>
   </div>
 
+  <!-- ==================== CLOUD ACCESS PASSCODE MODAL ==================== -->
+  <div class="modal-backdrop hidden" id="passcodeModal" style="z-index:120;background:rgba(15,23,42,0.72)">
+    <div class="modal-box modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3>请输入巡堂访问口令</h3>
+          <p class="modal-sub">本校巡堂数据受口令保护，验证一次后本设备 90 天内自动免输</p>
+        </div>
+      </div>
+      <form id="passcodeForm">
+        <div class="form-field">
+          <label for="passcodeInput">访问口令</label>
+          <input type="password" id="passcodeInput" placeholder="请输入校内共享口令" autocomplete="current-password" required />
+        </div>
+        <div id="passcodeError" style="color:var(--sleep);font-size:12.5px;margin-bottom:8px" class="hidden"></div>
+        <div class="modal-footer">
+          <button type="submit" class="btn-primary" id="btnSubmitPasscode" style="width:100%">解锁进入巡堂平台</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>
 

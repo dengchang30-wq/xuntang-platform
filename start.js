@@ -98,10 +98,17 @@ function getInstalledSherpaVersion() {
   return '2.0.4';
 }
 
-function getWindowsSherpaPkgName() {
-  if (process.arch === 'arm64') return 'sherpa-onnx-win-arm64';
-  if (process.arch === 'ia32') return 'sherpa-onnx-win-ia32';
-  return 'sherpa-onnx-win-x64';
+function getNativeSherpaPkgName() {
+  if (process.platform === 'win32') {
+    if (process.arch === 'arm64') return 'sherpa-onnx-win-arm64';
+    if (process.arch === 'ia32') return 'sherpa-onnx-win-ia32';
+    return 'sherpa-onnx-win-x64';
+  }
+  if (process.platform === 'linux') {
+    if (process.arch === 'arm64') return 'sherpa-onnx-linux-arm64';
+    if (process.arch === 'x64') return 'sherpa-onnx-linux-x64';
+  }
+  return null;
 }
 
 async function ensureWindowsVoicePack() {
@@ -109,25 +116,25 @@ async function ensureWindowsVoicePack() {
   const svModel = path.join(svDir, 'model.int8.onnx');
   const svTokens = path.join(svDir, 'tokens.txt');
   const pfModel = path.join(rootDir, 'models', 'sherpa-onnx-paraformer-zh-small-2024-03-09', 'model.int8.onnx');
-  const winPkgName = getWindowsSherpaPkgName();
-  const winBinPath = path.join(rootDir, 'node_modules', winPkgName, 'sherpa-onnx.node');
+  const nativePkgName = getNativeSherpaPkgName();
+  const nativeBinPath = nativePkgName ? path.join(rootDir, 'node_modules', nativePkgName, 'sherpa-onnx.node') : null;
   const sherpaVer = getInstalledSherpaVersion();
 
-  let binReady = process.platform !== 'win32' || isValidFile(winBinPath, 100 * 1024);
+  let binReady = !nativeBinPath || isValidFile(nativeBinPath, 100 * 1024);
 
-  // 1. Ensure Windows sherpa-onnx native binary matching exact sherpa-onnx-node version via Alibaba npmmirror (China CDN, no VPN!)
-  if (process.platform === 'win32' && !binReady) {
-    console.log(`[首次配置 1/2] 正在通过国内阿里镜像安装 Windows 离线语音组件 ${winPkgName}@${sherpaVer}（免 VPN，约 9MB）...`);
-    const res = spawnSync(`npm install --no-save --no-package-lock ${winPkgName}@${sherpaVer} --registry=https://registry.npmmirror.com`, {
+  // 1. Ensure platform sherpa-onnx native binary matching exact sherpa-onnx-node version via Alibaba npmmirror (China CDN, no VPN!)
+  if (nativePkgName && !binReady) {
+    console.log(`[首次配置 1/2] 正在通过国内阿里镜像安装离线语音组件 ${nativePkgName}@${sherpaVer}（免 VPN，约 9MB）...`);
+    const res = spawnSync(`npm install --no-save --no-package-lock ${nativePkgName}@${sherpaVer} --registry=https://registry.npmmirror.com`, {
       cwd: rootDir,
       stdio: 'inherit',
       shell: true
     });
-    binReady = res.status === 0 && isValidFile(winBinPath, 100 * 1024);
+    binReady = res.status === 0 && isValidFile(nativeBinPath, 100 * 1024);
     if (!binReady) {
       console.log('[提示] 语音组件暂未安装成功（不影响表格/查老师/导出正常使用），后台将自动重试。\n');
     } else {
-      console.log('[完成] Windows 离线语音组件已就绪！\n');
+      console.log(`[完成] 离线语音组件 ${nativePkgName} 已就绪！\n`);
     }
   }
 
