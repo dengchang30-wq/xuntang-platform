@@ -1,7 +1,7 @@
 {
-  "version": "1.0.20",
-  "notes": "1. 语音长效稳定性加固：锁定 sherpa-onnx-node 精确版本、校验离线模型完整性并支持网络波动自动重试、多模型自动回退；2. 本地 HTTPS 证书 2 年到期前及 IP 变更自动续期，HTTP 访问顶部主动提供一键切换 HTTPS 语音版横幅；3. 手机长按录音新增 20 秒网络超时防卡死、60 秒自动结束、切后台/来电自动释放麦克风保护，并内置语音全链路回归自检。",
-  "updatedAt": "2026-12-25T07:10:46.667Z",
+  "version": "1.0.21",
+  "notes": "1. 新增云服务器一键部署套件（deploy/install-linux.sh、多网站共存 Nginx 模板与迁移指南）；2. 新增可选云端访问口令保护（ACCESS_PASSCODE，90天免重复输入）与 /api/health 健康检查及 PUBLIC_URL 云端二维码；3. start.js 全面支持 Linux x64/arm64 离线语音模型与组件自动安装。",
+  "updatedAt": "2026-12-25T07:42:11.885Z",
   "files": [
     {
       "path": "package.json",
@@ -10,13 +10,13 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "63291e882ff5742aa6cd93690d489cf94f6c034819a77365bc81ab96c41f0a7d",
-      "size": 147526
+      "sha256": "2696304729dc390cb7f9e797bdeb7c8b716c5658c5278988d83807c7677f2737",
+      "size": 149377
     },
     {
       "path": "public/index.html",
-      "sha256": "5fbc4548b83691f7f94daec94ee3862b8c9defe5c6de03545172e469ff491429",
-      "size": 41038
+      "sha256": "32044d4955d4d1d96faef996279aaae64e3e527fe205b8d98df0dcc9ab2e260e",
+      "size": 42108
     },
     {
       "path": "public/styles.css",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "508e187323a814a0ad5b25d7e4de127fb80c520b2401c4002e027e44e551298c",
-      "size": 40963
+      "sha256": "e46a808fedd7e72c61653584e9acf5752c3147534666066a10c0e9a839295e8f",
+      "size": 45784
     },
     {
       "path": "src/teacherMatcher.js",
@@ -80,13 +80,13 @@
     },
     {
       "path": "src/voiceSelfTest.js",
-      "sha256": "4a49d8888e8e980c5de2b90d6d4bd422971c4d7106267f48774da3ee762f4e75",
-      "size": 6454
+      "sha256": "9d0e07ac7030bc987b56978acf0bd7c4c501f985ffe35cf58b691d363c8d4223",
+      "size": 7388
     },
     {
       "path": "start.js",
-      "sha256": "5762524d986370b986accdcb058428fea4bd02249f1e8667b7989493eecac5c9",
-      "size": 11818
+      "sha256": "15a31919eadc188e551a89824464bfdb520a8d04d157e8a0269ac9d65e9b251f",
+      "size": 12070
     },
     {
       "path": "使用说明.md",

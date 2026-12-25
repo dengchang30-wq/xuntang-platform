@@ -1,0 +1,49 @@
+# 多网站共存 Nginx 反向代理参考配置
+# 将本文件复制为 /etc/nginx/sites-available/xuntang.conf 并软链到 /etc/nginx/sites-enabled/
+# 之后再部署其他网页时，只需新建另一个 .conf 文件指向 3001/3002 端口即可，互不干扰！
+
+server {
+    listen 80;
+    server_name xuntang.yourdomain.cn;
+
+    # 允许上传 20MB 课表 Excel 与语音 WAV 录音
+    client_max_body_size 25M;
+
+    # WebSocket 四人实时同步通道
+    location /ws {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 3600s;
+    }
+
+    # 主站与离线语音识别接口
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
+
+# ==================== 未来添加你的第二个自制网站示例 ====================
+# server {
+#     listen 80;
+#     server_name app2.yourdomain.cn;
+#
+#     location / {
+#         proxy_pass http://127.0.0.1:3001;
+#         proxy_set_header Host $host;
+#         proxy_set_header X-Real-IP $remote_addr;
+#         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+#         proxy_set_header X-Forwarded-Proto $scheme;
+#     }
+# }

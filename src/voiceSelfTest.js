@@ -123,9 +123,20 @@ async function run() {
     assert.ok(appJs.includes('visibilitychange'), '必须监听切后台中断释放麦克风');
     assert.ok(appJs.includes('getWaveformLevels'), '必须包含实时声浪采样');
     assert.ok(appJs.includes('maybeShowHttpVoiceBanner'), '必须包含 HTTP 访问时一键切 HTTPS 语音版引导');
+    assert.ok(appJs.includes('/api/auth/login'), '必须包含云服务器访问口令解锁流程');
   });
 
-  console.log(`\n全部 ${checks.length} 项语音稳定性与界面约束自检通过！`);
+  await check('云服务器部署配置完备（口令保护、Linux 离线语音支持、一键部署脚本）', () => {
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
+    const startSrc = fs.readFileSync(path.join(ROOT, 'start.js'), 'utf8');
+    assert.ok(serverSrc.includes('ACCESS_PASSCODE'), 'server.js 必须支持 ACCESS_PASSCODE 口令保护');
+    assert.ok(serverSrc.includes("'/api/health'"), 'server.js 必须提供 /api/health 健康检查接口');
+    assert.ok(serverSrc.includes('PUBLIC_URL'), 'server.js 必须支持 PUBLIC_URL 云端二维码');
+    assert.ok(startSrc.includes('sherpa-onnx-linux-x64'), 'start.js 必须支持 Linux 离线语音原生组件');
+    assert.ok(fs.existsSync(path.join(ROOT, 'deploy', 'install-linux.sh')), '缺少 Linux 一键部署脚本');
+  });
+
+  console.log(`\n全部 ${checks.length} 项语音稳定性与云部署自检通过！`);
 }
 
 run().catch(err => {
