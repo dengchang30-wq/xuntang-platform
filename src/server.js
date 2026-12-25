@@ -13,7 +13,7 @@ const { WebSocketServer } = require('ws');
 const db = require('./db');
 const asr = require('./asr');
 const updater = require('./updater');
-const { getOrCreateLocalCert } = require('./httpsHelper');
+const { getOrCreateLocalCert, ensureHostInLocalCert, getCertInfo } = require('./httpsHelper');
 const {
   getTodayDateStr,
   parseDateParts,
@@ -63,6 +63,7 @@ const PUBLIC_URL = String(process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '
 const ACCESS_PASSCODE = String(process.env.ACCESS_PASSCODE || '').trim();
 let activePort = BASE_PORT;
 let activeHttpsPort = null;
+let httpsInitError = null;
 const HOST = process.env.HOST || '0.0.0.0';
 
 const VOICES_DIR = path.join(__dirname, '..', 'data', 'voices');
@@ -133,6 +134,10 @@ app.get('/api/health', (req, res) => {
     version: updater.readUpdateConfig().currentVersion || '1.0.0',
     asrModelExists: asrStatus.modelExists,
     asrReady: asrStatus.ready,
+    asrNativeBinExists: asrStatus.nativeBinExists,
+    asrError: asrStatus.error,
+    httpsPort: activeHttpsPort,
+    httpsError: httpsInitError,
     passcodeEnabled: Boolean(ACCESS_PASSCODE),
     uptimeSec: Math.round(process.uptime())
   });
@@ -287,7 +292,22 @@ function getLanIps() {
   return ips;
 }
 
-async function getNetworkInfo() {
+async function syncHttpsCertForRequest(req) {
+  if (!httpsServer || !activeHttpsPort || DISABLE_LOCAL_HTTPS) return;
+  try {
+    const rawHost = String(req.hostname || '').trim();
+    if (!rawHost) return;
+    const res = await ensureHostInLocalCert(rawHost);
+    if (res.updated && res.creds && typeof httpsServer.setSecureContext === 'function') {
+      httpsServer.setSecureContext(res.creds);
+      console.log(`[HTTPS] 已动态将访问地址 ${rawHost} 加入本地 HTTPS 证书 SAN 并热重载生效`);
+    }
+  } catch (err) {
+    console.warn('[HTTPS] 动态更新证书 SAN 失败：', err.message);
+  }
+}
+
+async function getNetworkInfo(requestHost = '') {
   if (PUBLIC_URL) {
     const qrDataUrl = await QRCode.toDataURL(PUBLIC_URL, {
       width: 240,
@@ -298,6 +318,8 @@ async function getNetworkInfo() {
     return {
       port: activePort,
       httpsPort: activeHttpsPort,
+      httpsError: httpsInitError,
+      certInfo: getCertInfo(),
       publicUrl: PUBLIC_URL,
       localhostUrl: `http://localhost:${activePort}`,
       primaryUrl: PUBLIC_URL,
@@ -314,9 +336,22 @@ async function getNetworkInfo() {
     };
   }
   const ips = getLanIps();
+  const cleanReqHost = String(requestHost || '').trim();
+  if (
+    cleanReqHost &&
+    cleanReqHost !== 'localhost' &&
+    cleanReqHost !== '127.0.0.1' &&
+    !ips.some(i => i.ip === cleanReqHost)
+  ) {
+    ips.unshift({
+      iface: 'external',
+      ip: cleanReqHost,
+      url: `http://${cleanReqHost}:${activePort}`,
+      httpsUrl: activeHttpsPort ? `https://${cleanReqHost}:${activeHttpsPort}` : null
+    });
+  }
   const primaryHttpUrl = ips.length > 0 ? ips[0].url : `http://localhost:${activePort}`;
   const primaryHttpsUrl = (ips.length > 0 && ips[0].httpsUrl) ? ips[0].httpsUrl : null;
-  // Default QR uses clean HTTP URL; also provide HTTPS QR for LAN/mobile hold-to-talk microphone access
   const qrTarget = primaryHttpUrl;
   const qrDataUrl = await QRCode.toDataURL(qrTarget, {
     width: 240,
@@ -333,6 +368,8 @@ async function getNetworkInfo() {
   return {
     port: activePort,
     httpsPort: activeHttpsPort,
+    httpsError: httpsInitError,
+    certInfo: getCertInfo(),
     localhostUrl: `http://localhost:${activePort}`,
     primaryUrl: primaryHttpUrl,
     primaryHttpsUrl,
@@ -361,11 +398,12 @@ function buildDayPayload(dateStr) {
 
 app.get('/api/bootstrap', async (req, res) => {
   try {
+    await syncHttpsCertForRequest(req);
     const settings = db.getSettings();
     const today = getTodayDateStr();
     const todayData = db.getPatrolDayWithEntries(today);
     const currentPeriod = detectCurrentPeriod(settings.periods);
-    const network = await getNetworkInfo();
+    const network = await getNetworkInfo(req.hostname);
     const history = db.listRecentPatrolDays(20);
     const weekNum = getWeekNumber(today, settings.termStartMonday);
     const { weekday } = parseDateParts(today);
@@ -381,7 +419,11 @@ app.get('/api/bootstrap', async (req, res) => {
       online: getOnlineTeachers(),
       network,
       history,
-      asr: asr.getAsrStatus(),
+      asr: {
+        ...asr.getAsrStatus(),
+        httpsPort: activeHttpsPort,
+        httpsError: httpsInitError
+      },
       schoolTeachers: db.getSchoolTeacherRoster(),
       terms: db.listTerms(),
       activeTerm: db.getActiveTerm(),
@@ -462,14 +504,39 @@ app.post('/api/updater/apply', async (req, res) => {
 
 app.get('/api/network-info', async (req, res) => {
   try {
-    res.json(await getNetworkInfo());
+    await syncHttpsCertForRequest(req);
+    res.json(await getNetworkInfo(req.hostname));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
 
 app.get('/api/asr/status', (req, res) => {
-  res.json(asr.getAsrStatus());
+  res.json({
+    ...asr.getAsrStatus(),
+    httpsPort: activeHttpsPort,
+    httpsError: httpsInitError
+  });
+});
+
+app.post('/api/asr/warmup', (req, res) => {
+  try {
+    asr.initRecognizer();
+    res.json({
+      ok: true,
+      ...asr.getAsrStatus(),
+      httpsPort: activeHttpsPort,
+      httpsError: httpsInitError
+    });
+  } catch (err) {
+    res.status(500).json({
+      ok: false,
+      error: err.message,
+      ...asr.getAsrStatus(),
+      httpsPort: activeHttpsPort,
+      httpsError: httpsInitError
+    });
+  }
 });
 
 app.post('/api/asr', upload.single('audio'), (req, res) => {
@@ -1247,6 +1314,7 @@ setInterval(() => {
 function startHttpsServer(portToTry = BASE_HTTPS_PORT, maxPort = BASE_HTTPS_PORT + 5) {
   if (DISABLE_LOCAL_HTTPS) {
     activeHttpsPort = null;
+    httpsInitError = null;
     return Promise.resolve();
   }
   return new Promise(async resolve => {
@@ -1262,10 +1330,12 @@ function startHttpsServer(portToTry = BASE_HTTPS_PORT, maxPort = BASE_HTTPS_PORT
           }
           console.warn(`[HTTPS] 语音 HTTPS 端口 ${port} 启动失败：${err.message}`);
           activeHttpsPort = null;
+          httpsInitError = `HTTPS 端口 ${port} 启动失败：${err.message}`;
           resolve();
         });
         httpsServer.listen(port, HOST, () => {
           activeHttpsPort = port;
+          httpsInitError = null;
           resolve();
         });
       };
@@ -1273,9 +1343,23 @@ function startHttpsServer(portToTry = BASE_HTTPS_PORT, maxPort = BASE_HTTPS_PORT
     } catch (err) {
       console.warn(`[HTTPS] 本地语音证书初始化失败：${err.message}`);
       activeHttpsPort = null;
+      httpsInitError = `本地语音证书初始化失败：${err.message}`;
       resolve();
     }
   });
+}
+
+function startAsrAutoWarmupWatcher() {
+  const attempt = () => {
+    const st = asr.tryWarmup();
+    if (st.ready && warmupTimer) {
+      clearInterval(warmupTimer);
+      warmupTimer = null;
+    }
+  };
+  let warmupTimer = setInterval(attempt, 15 * 1000);
+  if (typeof warmupTimer.unref === 'function') warmupTimer.unref();
+  setTimeout(attempt, 300);
 }
 
 function listenWithFallback(portToTry, maxPort, retriedBase = false) {
@@ -1317,14 +1401,8 @@ function listenWithFallback(portToTry, maxPort, retriedBase = false) {
     console.log('  提示：请【最小化】此黑色窗口（不要点右上角 × 关闭），关闭窗口网页会停止运行！');
     console.log('======================================================\n');
 
-    // Warm up offline Chinese ASR model in background so first voice tap is instant!
-    setTimeout(() => {
-      try {
-        asr.initRecognizer();
-      } catch (e) {
-        console.warn('[ASR] 预热跳过：', e.message);
-      }
-    }, 300);
+    // Warm up offline Chinese ASR model in background (and auto-detect when start.js finishes downloading)
+    startAsrAutoWarmupWatcher();
 
     if (process.env.AUTO_OPEN === '1' && process.platform === 'win32') {
       spawn('cmd', ['/c', 'start', '', localUrl], {

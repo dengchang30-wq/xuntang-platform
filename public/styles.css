@@ -2324,6 +2324,10 @@ input:focus, select:focus, textarea:focus {
   flex-shrink: 0;
 }
 
+.vfd-status-dot {
+  cursor: pointer;
+}
+
 .mic-https-tip {
   display: flex;
   flex-direction: column;
@@ -2337,6 +2341,12 @@ input:focus, select:focus, textarea:focus {
   color: #7c2d12;
 }
 
+.mic-https-tip .mic-https-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .mic-https-tip .mic-https-btn {
   display: inline-flex;
   align-items: center;
@@ -2346,12 +2356,46 @@ input:focus, select:focus, textarea:focus {
   border-radius: 7px;
   background: var(--primary);
   color: #fff;
+  border: none;
+  cursor: pointer;
   font-weight: 600;
   font-size: 12px;
+  flex: 1 1 auto;
 }
 
 .mic-https-tip .mic-https-btn:hover {
   background: var(--primary-hover);
+}
+
+.mic-https-tip .mic-https-btn.secondary {
+  background: #fff;
+  color: #145c75;
+  border: 1px solid #94c5d4;
+}
+
+.mic-https-tip .mic-https-btn.secondary:hover {
+  background: #f0f9ff;
+}
+
+.mic-https-tip .mic-flag-details {
+  font-size: 11px;
+  color: #6b2d12;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 6px;
+  padding: 5px 7px;
+}
+
+.mic-https-tip .mic-flag-details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.mic-https-tip .mic-flag-details code {
+  background: rgba(20, 92, 117, 0.1);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  word-break: break-all;
 }
 
 .voice-floating-drawer .voice-preview {
