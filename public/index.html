@@ -573,8 +573,12 @@
         <button class="icon-btn" id="btnCloseQrModal" aria-label="关闭">✕</button>
       </div>
       <div class="qr-body">
+        <div class="qr-mode-tabs hidden" id="qrModeTabs">
+          <button type="button" class="pill active" data-qr-mode="http">普通直连（免警告）</button>
+          <button type="button" class="pill" data-qr-mode="https">HTTPS 语音版（长按说话）</button>
+        </div>
         <img id="qrCodeImg" alt="局域网访问二维码" class="qr-img" />
-        <p class="qr-tip">四位老师连接同一个校园网 / Wi-Fi 扫码直接打开（<strong>无需 VPN、无证书风险提示</strong>）。请确保运行本平台的电脑黑色窗口处于开启状态（最小化即可，切勿点 × 关闭）；手机巡堂时点右侧悬浮<strong>【语音录入】</strong>+ 手机键盘话筒即可精准速记！</p>
+        <p class="qr-tip" id="qrTipText">四位老师连接同一个校园网 / Wi-Fi 扫码即可打开。如需使用<strong>长按悬浮按钮直接语音识别</strong>，请切换到 <strong>HTTPS 语音版</strong>（首次打开若提示隐私风险，点「高级 → 继续前往」一次即可）。</p>
         <div class="lan-url-list" id="lanUrlList"></div>
       </div>
     </div>
@@ -709,7 +713,7 @@
   </div>
 
   <!-- ==================== FLOATING RIGHT-SIDE VOICE TOGGLE & DRAWER ==================== -->
-  <button type="button" class="voice-fab-toggle" id="voiceFabToggle" title="语音速记" aria-label="语音速记">
+  <button type="button" class="voice-fab-toggle" id="voiceFabToggle" title="长按说话 · 轻点展开速记" aria-label="长按说话，轻点展开速记">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
   </button>
 
@@ -725,25 +729,15 @@
     </div>
 
     <div class="vfd-body">
-      <p class="vfd-hint" id="voiceTargetHint">点输入框用键盘话筒说话，或点下方话筒</p>
+      <p class="vfd-hint" id="voiceTargetHint">长按右侧悬浮话筒说话，松开后自动识别</p>
       <textarea
         id="voiceInput"
         rows="2"
-        placeholder="例：一班认真听写；三班换罗予成"
+        placeholder="长按右侧话筒说话，或直接输入（例：一班认真听写；三班换罗予成）"
       ></textarea>
-      <div class="mic-meter-bar hidden" id="micMeterBar">
-        <span class="mic-meter-dot"></span>
-        <span class="mic-meter-text" id="micMeterText">监听中...</span>
-        <div class="mic-meter-track"><div class="mic-meter-fill" id="micMeterFill"></div></div>
-      </div>
       <div class="vfd-actions">
-        <button type="button" class="btn-mic-primary vfd-btn" id="btnBrowserMic">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
-          <span id="micBtnLabel">说话</span>
-        </button>
-        <button type="button" class="btn-outline vfd-btn hidden" id="btnReplayLastAudio" title="回听录音">🔊</button>
+        <span class="vfd-auto-status" id="voiceAutoStatus">长按话筒说话 · 自动识别</span>
         <button type="button" class="btn-secondary vfd-btn" id="btnClearVoice">清空</button>
-        <button type="button" class="btn-primary vfd-btn" id="btnParseVoice">识别</button>
       </div>
       <div class="mic-https-tip hidden" id="micHttpsTip"></div>
 
@@ -760,6 +754,21 @@
       </div>
     </div>
   </aside>
+
+  <!-- ==================== BOTTOM VOICE WAVEFORM OVERLAY (声浪波动) ==================== -->
+  <div class="voice-wave-overlay hidden" id="voiceWaveOverlay" aria-live="polite">
+    <div class="voice-wave-panel" id="voiceWavePanel">
+      <div class="voice-wave-top">
+        <span class="voice-wave-status-wrap">
+          <span class="voice-wave-live-dot"></span>
+          <span id="voiceWaveStatus">正在聆听 · 松开自动识别</span>
+        </span>
+        <span class="voice-wave-timer" id="voiceWaveTimer">00:00</span>
+      </div>
+      <div class="voice-wave-bars" id="voiceWaveBars" aria-hidden="true"></div>
+      <div class="voice-wave-sub" id="voiceWaveSub">上滑取消录音</div>
+    </div>
+  </div>
 
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer"></div>

@@ -6,6 +6,7 @@ const selfsigned = require('selfsigned');
 const CERT_DIR = path.join(__dirname, '..', 'data', 'cert');
 const KEY_PATH = path.join(CERT_DIR, 'local-key.pem');
 const CERT_PATH = path.join(CERT_DIR, 'local-cert.pem');
+const IPS_PATH = path.join(CERT_DIR, 'cert-ips.json');
 
 function getLanIpList() {
   const nets = os.networkInterfaces();
@@ -18,7 +19,17 @@ function getLanIpList() {
       }
     }
   }
-  return ips;
+  return [...new Set(ips)].sort();
+}
+
+function certCoversIps(currentIps) {
+  try {
+    const saved = JSON.parse(fs.readFileSync(IPS_PATH, 'utf8'));
+    if (!Array.isArray(saved)) return false;
+    return currentIps.every(ip => saved.includes(ip));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -27,7 +38,8 @@ function getLanIpList() {
  */
 async function getOrCreateLocalCert() {
   fs.mkdirSync(CERT_DIR, { recursive: true });
-  if (fs.existsSync(KEY_PATH) && fs.existsSync(CERT_PATH)) {
+  const currentIps = getLanIpList();
+  if (fs.existsSync(KEY_PATH) && fs.existsSync(CERT_PATH) && certCoversIps(currentIps)) {
     return {
       key: fs.readFileSync(KEY_PATH, 'utf8'),
       cert: fs.readFileSync(CERT_PATH, 'utf8')
@@ -37,7 +49,7 @@ async function getOrCreateLocalCert() {
   const altNames = [
     { type: 2, value: 'localhost' },
     { type: 7, ip: '127.0.0.1' },
-    ...getLanIpList().map(ip => ({ type: 7, ip }))
+    ...currentIps.map(ip => ({ type: 7, ip }))
   ];
 
   const attrs = [{ name: 'commonName', value: 'Xuntang Local Platform' }];
@@ -54,6 +66,7 @@ async function getOrCreateLocalCert() {
 
   fs.writeFileSync(KEY_PATH, pems.private, 'utf8');
   fs.writeFileSync(CERT_PATH, pems.cert, 'utf8');
+  fs.writeFileSync(IPS_PATH, JSON.stringify(currentIps), 'utf8');
   return { key: pems.private, cert: pems.cert };
 }
 
