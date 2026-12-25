@@ -1,17 +1,17 @@
 {
-  "version": "1.0.19",
-  "notes": "1. 悬浮语音按钮改为长按直接录音说话（支持上滑取消），页面底部同步显示实时动态声浪波动条；2. 精简语音速记弹出框：移除说话按钮、播放按钮与识别按钮，改为自动识别；3. 修复局域网 HTTP 无法调用麦克风与离线语音引擎启动竞态问题，新增一键切换 HTTPS 语音版入口及证书 IP 自动刷新。",
-  "updatedAt": "2026-12-25T01:29:54.710Z",
+  "version": "1.0.20",
+  "notes": "1. 语音长效稳定性加固：锁定 sherpa-onnx-node 精确版本、校验离线模型完整性并支持网络波动自动重试、多模型自动回退；2. 本地 HTTPS 证书 2 年到期前及 IP 变更自动续期，HTTP 访问顶部主动提供一键切换 HTTPS 语音版横幅；3. 手机长按录音新增 20 秒网络超时防卡死、60 秒自动结束、切后台/来电自动释放麦克风保护，并内置语音全链路回归自检。",
+  "updatedAt": "2026-12-25T07:10:46.667Z",
   "files": [
     {
       "path": "package.json",
-      "sha256": "06580de46374820bfe690dcf308c1dba5858c8081325fdcae9b5a19dc17dae33",
-      "size": 570
+      "sha256": "37c4976d932014a13c1aa0c2e5c8f1067513d63ab3188ab1358adc831c9e7be5",
+      "size": 610
     },
     {
       "path": "public/app.js",
-      "sha256": "c911b147901bb2fd973434e2313c84284b48d58e191043c004c0707f8d281ad3",
-      "size": 143739
+      "sha256": "63291e882ff5742aa6cd93690d489cf94f6c034819a77365bc81ab96c41f0a7d",
+      "size": 147526
     },
     {
       "path": "public/index.html",
@@ -25,8 +25,8 @@
     },
     {
       "path": "src/asr.js",
-      "sha256": "eea0a1bd456b80fb4f43ff83cbe6d355c16c233fba9cedddd0fff3e2b318e803",
-      "size": 9995
+      "sha256": "a905d1f1f35cafd982ecdbdf7ad2aaf4c5853e0b0a3ed70d8e568942ef48f56d",
+      "size": 11161
     },
     {
       "path": "src/constants.js",
@@ -50,8 +50,8 @@
     },
     {
       "path": "src/httpsHelper.js",
-      "sha256": "0ca5bac12b3a9edb3169b58fe0a9253851938509739ee84bfd77821cc476eb48",
-      "size": 2145
+      "sha256": "522866b68aa41c2ef772b85e7a9324e144d5200189e97c359e3e274877c82849",
+      "size": 2877
     },
     {
       "path": "src/server.js",
@@ -79,9 +79,14 @@
       "size": 24670
     },
     {
+      "path": "src/voiceSelfTest.js",
+      "sha256": "4a49d8888e8e980c5de2b90d6d4bd422971c4d7106267f48774da3ee762f4e75",
+      "size": 6454
+    },
+    {
       "path": "start.js",
-      "sha256": "c49de4f30068d799c20d673f44e3e47d86218712654b5ced9a487863b5c48928",
-      "size": 8736
+      "sha256": "5762524d986370b986accdcb058428fea4bd02249f1e8667b7989493eecac5c9",
+      "size": 11818
     },
     {
       "path": "使用说明.md",

@@ -1,12 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const selfsigned = require('selfsigned');
 
 const CERT_DIR = path.join(__dirname, '..', 'data', 'cert');
 const KEY_PATH = path.join(CERT_DIR, 'local-key.pem');
 const CERT_PATH = path.join(CERT_DIR, 'local-cert.pem');
-const IPS_PATH = path.join(CERT_DIR, 'cert-ips.json');
+const META_PATH = path.join(CERT_DIR, 'cert-ips.json');
+const MAX_CERT_AGE_MS = 730 * 24 * 60 * 60 * 1000; // Auto-renew after 2 years (1 year before 3-year expiry)
 
 function getLanIpList() {
   const nets = os.networkInterfaces();
@@ -22,30 +22,43 @@ function getLanIpList() {
   return [...new Set(ips)].sort();
 }
 
-function certCoversIps(currentIps) {
+function isStoredCertHealthy(currentIps) {
   try {
-    const saved = JSON.parse(fs.readFileSync(IPS_PATH, 'utf8'));
-    if (!Array.isArray(saved)) return false;
-    return currentIps.every(ip => saved.includes(ip));
+    if (!fs.existsSync(KEY_PATH) || !fs.existsSync(CERT_PATH) || !fs.existsSync(META_PATH)) {
+      return false;
+    }
+    const key = fs.readFileSync(KEY_PATH, 'utf8');
+    const cert = fs.readFileSync(CERT_PATH, 'utf8');
+    if (!key.includes('-----BEGIN') || !cert.includes('-----BEGIN CERTIFICATE-----')) {
+      return false;
+    }
+    const meta = JSON.parse(fs.readFileSync(META_PATH, 'utf8'));
+    const savedIps = Array.isArray(meta) ? meta : meta?.ips;
+    const createdAt = Array.isArray(meta) ? 0 : Number(meta?.createdAt || 0);
+    if (!Array.isArray(savedIps)) return false;
+    if (!currentIps.every(ip => savedIps.includes(ip))) return false;
+    if (!createdAt || (Date.now() - createdAt) > MAX_CERT_AGE_MS) return false;
+    return true;
   } catch {
     return false;
   }
 }
 
 /**
- * Loads or generates a local self-signed TLS cert (valid 3 years)
+ * Loads or generates a local self-signed TLS cert (valid 3 years, auto-renewed at 2 years or IP change)
  * so mobile phones on campus Wi-Fi can access HTTPS microphone recording without VPN.
  */
 async function getOrCreateLocalCert() {
   fs.mkdirSync(CERT_DIR, { recursive: true });
   const currentIps = getLanIpList();
-  if (fs.existsSync(KEY_PATH) && fs.existsSync(CERT_PATH) && certCoversIps(currentIps)) {
+  if (isStoredCertHealthy(currentIps)) {
     return {
       key: fs.readFileSync(KEY_PATH, 'utf8'),
       cert: fs.readFileSync(CERT_PATH, 'utf8')
     };
   }
 
+  const selfsigned = require('selfsigned');
   const altNames = [
     { type: 2, value: 'localhost' },
     { type: 7, ip: '127.0.0.1' },
@@ -66,7 +79,7 @@ async function getOrCreateLocalCert() {
 
   fs.writeFileSync(KEY_PATH, pems.private, 'utf8');
   fs.writeFileSync(CERT_PATH, pems.cert, 'utf8');
-  fs.writeFileSync(IPS_PATH, JSON.stringify(currentIps), 'utf8');
+  fs.writeFileSync(META_PATH, JSON.stringify({ ips: currentIps, createdAt: Date.now() }), 'utf8');
   return { key: pems.private, cert: pems.cert };
 }
 
