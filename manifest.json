@@ -1,7 +1,7 @@
 {
   "version": "1.0.22",
-  "notes": "1. 修复自签名 HTTPS 证书默认 SHA-1 且缺少 serverAuth EKU 与公网 IP SAN 的致命隐患，支持访问 IP 动态热重载证书 SAN；2. 新增 HTTP/微信环境本页直接录音转 WAV 兜底识别与 Chrome/Edge 永久放行 HTTP 指引，默认二维码优先 HTTPS 语音版；3. 强化后端离线语音版本对齐、持续后台自愈重试、15 秒自动预热监听与前端点击状态点自检预热。",
-  "updatedAt": "2026-12-25T09:20:35.541Z",
+  "notes": "1. 根治网页语音不可用（SHA-256 证书 + 动态公网 IP SAN 热重载 + HTTP/微信直接录音兜底 + ASR 自动预热自愈）；2. 修复新建/切换学期当天串回旧学期、单班改节次误覆盖全年级、Windows 并发保存 EPERM/EBUSY 容错；3. 修复手机端底部导航 5 列排版、课表编辑保留单双周老师、睡觉班数按班去重与全年级一键填入防误触确认。",
+  "updatedAt": "2026-12-25T14:29:38.253Z",
   "files": [
     {
       "path": "package.json",
@@ -10,8 +10,8 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "802db03b8718046c92ef438a4699f74ce833d992347cbeb34baca687a66156af",
-      "size": 157641
+      "sha256": "5e0de478c456f1c18202725e6e0326d21dfc9bf14c911a015ab3ecd2a13e681b",
+      "size": 158162
     },
     {
       "path": "public/index.html",
@@ -20,7 +20,7 @@
     },
     {
       "path": "public/styles.css",
-      "sha256": "f5893c9f59b0873b4a12e41d3fec834f6aca23725afcd34115a3e004f04b00e6",
+      "sha256": "ce4ae37a5e729e3b38bbde6c1711aad98e50e7edf5df073426703737bcd08f13",
       "size": 49862
     },
     {
@@ -35,18 +35,18 @@
     },
     {
       "path": "src/db.js",
-      "sha256": "2a477ae0273034420df07c454f96682d11a2fe11358e221179064322ea413662",
-      "size": 37199
+      "sha256": "96142391382ba3674f6777ff279a95ad00ddd74dd7e38de2cc6c9bbef53df686",
+      "size": 39383
     },
     {
       "path": "src/excelExporter.js",
-      "sha256": "9086aebd2e771db7f1260c4d26c088bc9c3bfebe8c7f5a6cde98da3ecf65efff",
-      "size": 12094
+      "sha256": "c5018086033029d263ed4f93287465f235833ad4c6b5c70caa71d1f27225d8fa",
+      "size": 12124
     },
     {
       "path": "src/feedbackGenerator.js",
-      "sha256": "3226e3a8825f3a40eec73704ef792df3ef83e8f52c91c2edcc9a3d2fdf574ac6",
-      "size": 7571
+      "sha256": "dcc0850e3c9b52244048c7fb182900133a692ae9c2557b72badf8fc1aaabd5e6",
+      "size": 7540
     },
     {
       "path": "src/httpsHelper.js",
@@ -65,8 +65,8 @@
     },
     {
       "path": "src/timetableParser.js",
-      "sha256": "eafebc95fc9bbf3dd7e0bf9cc81559ef6eb836ee9341b205475d3d9958c8768c",
-      "size": 10121
+      "sha256": "77ba2eae428d698168ce586898f08a6fe9621cb17b9a15b5bcb92fdccba640af",
+      "size": 10469
     },
     {
       "path": "src/updater.js",

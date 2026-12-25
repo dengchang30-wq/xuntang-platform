@@ -2016,6 +2016,8 @@
                 data-slotkey="${l.slotKey}"
                 data-subject="${escapeHtml(l.subject)}"
                 data-teacher="${escapeHtml(l.teacher)}"
+                data-oddteacher="${escapeHtml(l.oddTeacher || '')}"
+                data-eventeacher="${escapeHtml(l.evenTeacher || '')}"
                 data-room="${escapeHtml(l.room || '')}">改课表</button>
               <button type="button" class="btn-chip btn-tt-log"
                 data-class="${l.classCode}"
@@ -2963,16 +2965,18 @@
     $('#timetableGrid').addEventListener('click', e => {
       const editBtn = e.target.closest('.btn-tt-edit');
       if (editBtn) {
+        const oddTeacher = editBtn.dataset.oddteacher || '';
+        const evenTeacher = editBtn.dataset.eventeacher || '';
         $('#tteClassCode').value = editBtn.dataset.class;
         $('#tteWeekday').value = editBtn.dataset.weekday;
         $('#tteSlotKey').value = editBtn.dataset.slotkey;
         $('#ttEditTitle').textContent = `微调 ${editBtn.dataset.class} 班课表`;
         $('#ttEditSub').textContent = `${WEEKDAY_NAMES[Number(editBtn.dataset.weekday)]} · ${editBtn.dataset.slotkey}`;
         $('#tteSubject').value = editBtn.dataset.subject || '';
-        $('#tteTeacher').value = editBtn.dataset.teacher || '';
+        $('#tteTeacher').value = (oddTeacher || evenTeacher) ? '' : (editBtn.dataset.teacher || '');
         $('#tteRoom').value = editBtn.dataset.room || '';
-        $('#tteOddTeacher').value = '';
-        $('#tteEvenTeacher').value = '';
+        $('#tteOddTeacher').value = oddTeacher;
+        $('#tteEvenTeacher').value = evenTeacher;
         $('#ttCellModal').classList.remove('hidden');
         return;
       }
@@ -3232,6 +3236,10 @@
 
     $('#btnApplyTimetableToPatrol').addEventListener('click', async () => {
       if (!ensureUserSelected()) return;
+      if (state.ttFilter.grade === 'all') {
+        const ok = confirm('当前选择了全部年级，确定要同时展开七、八、九三个年级的巡堂表吗？');
+        if (!ok) return;
+      }
       const sk = state.ttFilter.slotKey;
       const slot = sk === 'early' ? 'early' : sk.startsWith('pm') ? 'pm' : 'am';
       const pMeta = state.settings.periods.find(p => p.slotKey === sk);

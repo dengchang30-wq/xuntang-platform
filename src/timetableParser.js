@@ -281,6 +281,10 @@ function resolveLessonForWeek(lesson, isOddWeek) {
       periodNum: lesson.period_num ?? lesson.periodNum,
       subject: lesson.subject || '',
       teacher: lesson.teacher || '',
+      oddSubject: '',
+      oddTeacher: '',
+      evenSubject: '',
+      evenTeacher: '',
       room: lesson.room || '',
       isSplitWeek: false,
       splitHint: ''
@@ -300,6 +304,10 @@ function resolveLessonForWeek(lesson, isOddWeek) {
     periodNum: lesson.period_num ?? lesson.periodNum,
     subject: isOddWeek ? oddS : evenS,
     teacher: isOddWeek ? oddT : evenT,
+    oddSubject: lesson.odd_subject || lesson.oddSubject || '',
+    oddTeacher: lesson.odd_teacher || lesson.oddTeacher || '',
+    evenSubject: lesson.even_subject || lesson.evenSubject || '',
+    evenTeacher: lesson.even_teacher || lesson.evenTeacher || '',
     room: lesson.room || '',
     isSplitWeek: true,
     splitHint: `单周:${oddS}(${oddT}) / 双周:${evenS}(${evenT})`

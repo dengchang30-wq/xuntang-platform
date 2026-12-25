@@ -1536,7 +1536,7 @@ input:focus, select:focus, textarea:focus {
   background: rgba(255, 255, 255, 0.98);
   border-top: 1px solid var(--border);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
 }
 
 .mobile-nav-btn {
