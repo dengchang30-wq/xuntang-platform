@@ -90,10 +90,19 @@ echo "[5/6] 配置 24 小时后台守护服务 (systemd)..."
 BIND_HOST="0.0.0.0"
 DISABLE_LOCAL_HTTPS="0"
 PUBLIC_URL=""
+PUB_IP=""
+CERT_EXTRA_IPS=""
 if [ -n "${DOMAIN}" ]; then
   BIND_HOST="127.0.0.1"
   DISABLE_LOCAL_HTTPS="1"
   PUBLIC_URL="https://${DOMAIN}"
+else
+  PUB_IP=$(curl -s --max-time 4 https://ifconfig.me || curl -s --max-time 4 https://ip.sb || echo "")
+  if [[ "${PUB_IP}" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    CERT_EXTRA_IPS="${PUB_IP}"
+  else
+    PUB_IP=""
+  fi
 fi
 
 cat > "${APP_DIR}/.env.cloud" <<EOF
@@ -103,9 +112,21 @@ PORT=${APP_PORT}
 HTTPS_PORT=${HTTPS_PORT}
 DISABLE_LOCAL_HTTPS=${DISABLE_LOCAL_HTTPS}
 PUBLIC_URL=${PUBLIC_URL}
+CERT_EXTRA_IPS=${CERT_EXTRA_IPS}
 ACCESS_PASSCODE=${ACCESS_PASSCODE}
 EOF
 chmod 600 "${APP_DIR}/.env.cloud"
+
+# Open local UFW firewall ports if UFW is enabled so 3443 HTTPS voice is never silently blocked
+if command -v ufw >/dev/null 2>&1 && ufw status | grep -qi "Status: active"; then
+  if [ -n "${DOMAIN}" ]; then
+    ufw allow 80/tcp >/dev/null 2>&1 || true
+    ufw allow 443/tcp >/dev/null 2>&1 || true
+  else
+    ufw allow "${APP_PORT}/tcp" >/dev/null 2>&1 || true
+    ufw allow "${HTTPS_PORT}/tcp" >/dev/null 2>&1 || true
+  fi
+fi
 
 cat > /etc/systemd/system/xuntang-platform.service <<EOF
 [Unit]
@@ -181,9 +202,9 @@ echo "============================================================"
 if [ -n "${DOMAIN}" ]; then
   echo "  访问地址：https://${DOMAIN}"
 else
-  PUB_IP=$(curl -s --max-time 4 https://ifconfig.me || echo "<你的云服务器公网IP>")
-  echo "  HTTPS 语音版（推荐，需在云厂商安全组放行 ${HTTPS_PORT} 端口）：https://${PUB_IP}:${HTTPS_PORT}"
-  echo "  HTTP 普通版（需在云厂商安全组放行 ${APP_PORT} 端口）：http://${PUB_IP}:${APP_PORT}"
+  DISPLAY_IP="${PUB_IP:-<你的云服务器公网IP>}"
+  echo "  HTTPS 语音版（推荐，需在云厂商安全组放行 ${HTTPS_PORT} 端口）：https://${DISPLAY_IP}:${HTTPS_PORT}"
+  echo "  HTTP 普通版（需在云厂商安全组放行 ${APP_PORT} 端口）：http://${DISPLAY_IP}:${APP_PORT}"
 fi
 if [ -n "${ACCESS_PASSCODE}" ]; then
   echo "  访问口令：已启用（保存于 ${APP_DIR}/.env.cloud，4 位老师首次输入后 90 天免输）"

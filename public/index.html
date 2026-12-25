@@ -720,7 +720,7 @@
   <aside class="voice-floating-drawer hidden" id="voiceFloatingDrawer" aria-label="语音速记">
     <div class="vfd-header">
       <div class="vfd-title-wrap">
-        <span class="vfd-status-dot done" id="asrStatusPill" title="本地离线语音已就绪"></span>
+        <span class="vfd-status-dot done" id="asrStatusPill" role="button" tabindex="0" title="本地离线语音状态（点击可自检/重试加载）"></span>
         <strong>语音速记</strong>
       </div>
       <div class="vfd-header-right">
@@ -739,6 +739,7 @@
         <span class="vfd-auto-status" id="voiceAutoStatus">长按话筒说话 · 自动识别</span>
         <button type="button" class="btn-secondary vfd-btn" id="btnClearVoice">清空</button>
       </div>
+      <input type="file" id="httpAudioCaptureInput" accept="audio/*" capture="microphone" class="hidden" />
       <div class="mic-https-tip hidden" id="micHttpsTip"></div>
 
       <!-- Live Voice Parse Preview Area -->

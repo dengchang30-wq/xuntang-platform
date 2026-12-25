@@ -246,7 +246,7 @@ async function exportTermExcelBuffer(dayPayloads, settings, { termStart, uptoDat
     const logged = entries.filter(e => e.teacher || e.content || e.rating).length;
     const praise = entries.filter(e => e.category === 'praise').length;
     const sleepEntries = entries.filter(e => e.category === 'sleep');
-    const sleepCls = sleepEntries.length;
+    const sleepCls = new Set(sleepEntries.map(e => e.class_code)).size;
     const sleepStu = sleepEntries.reduce((s, e) => s + (Number(e.sleep_count) > 0 ? Number(e.sleep_count) : 1), 0);
     const other = entries.filter(e => e.category === 'other').length;
     const recorders = [...new Set(entries.map(e => e.recorder).filter(Boolean))].join('、')

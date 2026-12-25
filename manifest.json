@@ -1,7 +1,7 @@
 {
-  "version": "1.0.21",
-  "notes": "1. 新增云服务器一键部署套件（deploy/install-linux.sh、多网站共存 Nginx 模板与迁移指南）；2. 新增可选云端访问口令保护（ACCESS_PASSCODE，90天免重复输入）与 /api/health 健康检查及 PUBLIC_URL 云端二维码；3. start.js 全面支持 Linux x64/arm64 离线语音模型与组件自动安装。",
-  "updatedAt": "2026-12-25T07:42:11.885Z",
+  "version": "1.0.22",
+  "notes": "1. 根治网页语音不可用（SHA-256 证书 + 动态公网 IP SAN 热重载 + HTTP/微信直接录音兜底 + ASR 自动预热自愈）；2. 修复新建/切换学期当天串回旧学期、单班改节次误覆盖全年级、Windows 并发保存 EPERM/EBUSY 容错；3. 修复手机端底部导航 5 列排版、课表编辑保留单双周老师、睡觉班数按班去重与全年级一键填入防误触确认。",
+  "updatedAt": "2026-12-25T14:29:38.253Z",
   "files": [
     {
       "path": "package.json",
@@ -10,23 +10,23 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "2696304729dc390cb7f9e797bdeb7c8b716c5658c5278988d83807c7677f2737",
-      "size": 149377
+      "sha256": "5e0de478c456f1c18202725e6e0326d21dfc9bf14c911a015ab3ecd2a13e681b",
+      "size": 158162
     },
     {
       "path": "public/index.html",
-      "sha256": "32044d4955d4d1d96faef996279aaae64e3e527fe205b8d98df0dcc9ab2e260e",
-      "size": 42108
+      "sha256": "186873fb171dae35532690aa6b73b419c019d6410f88a6ae3050e95188202163",
+      "size": 42274
     },
     {
       "path": "public/styles.css",
-      "sha256": "c403332cccd7ea49b709160e5f2ce3127da033788ab31941d5efd5e91757c322",
-      "size": 49085
+      "sha256": "ce4ae37a5e729e3b38bbde6c1711aad98e50e7edf5df073426703737bcd08f13",
+      "size": 49862
     },
     {
       "path": "src/asr.js",
-      "sha256": "a905d1f1f35cafd982ecdbdf7ad2aaf4c5853e0b0a3ed70d8e568942ef48f56d",
-      "size": 11161
+      "sha256": "5834b9e9f7333c8c1d7f9781c6b01ff14f55606e22d71a3bc6882e6f31e03da9",
+      "size": 13627
     },
     {
       "path": "src/constants.js",
@@ -35,28 +35,28 @@
     },
     {
       "path": "src/db.js",
-      "sha256": "2a477ae0273034420df07c454f96682d11a2fe11358e221179064322ea413662",
-      "size": 37199
+      "sha256": "96142391382ba3674f6777ff279a95ad00ddd74dd7e38de2cc6c9bbef53df686",
+      "size": 39383
     },
     {
       "path": "src/excelExporter.js",
-      "sha256": "9086aebd2e771db7f1260c4d26c088bc9c3bfebe8c7f5a6cde98da3ecf65efff",
-      "size": 12094
+      "sha256": "c5018086033029d263ed4f93287465f235833ad4c6b5c70caa71d1f27225d8fa",
+      "size": 12124
     },
     {
       "path": "src/feedbackGenerator.js",
-      "sha256": "3226e3a8825f3a40eec73704ef792df3ef83e8f52c91c2edcc9a3d2fdf574ac6",
-      "size": 7571
+      "sha256": "dcc0850e3c9b52244048c7fb182900133a692ae9c2557b72badf8fc1aaabd5e6",
+      "size": 7540
     },
     {
       "path": "src/httpsHelper.js",
-      "sha256": "522866b68aa41c2ef772b85e7a9324e144d5200189e97c359e3e274877c82849",
-      "size": 2877
+      "sha256": "bf92a7611c70937cf147245ca205623e0186dd84679fcbe0eabd9268874dfe3f",
+      "size": 7988
     },
     {
       "path": "src/server.js",
-      "sha256": "e46a808fedd7e72c61653584e9acf5752c3147534666066a10c0e9a839295e8f",
-      "size": 45784
+      "sha256": "69ba270fa7175c833cf9603edafa46c4aad1f481660563a63c3132ab21de2d0e",
+      "size": 48220
     },
     {
       "path": "src/teacherMatcher.js",
@@ -65,8 +65,8 @@
     },
     {
       "path": "src/timetableParser.js",
-      "sha256": "eafebc95fc9bbf3dd7e0bf9cc81559ef6eb836ee9341b205475d3d9958c8768c",
-      "size": 10121
+      "sha256": "77ba2eae428d698168ce586898f08a6fe9621cb17b9a15b5bcb92fdccba640af",
+      "size": 10469
     },
     {
       "path": "src/updater.js",
@@ -80,13 +80,13 @@
     },
     {
       "path": "src/voiceSelfTest.js",
-      "sha256": "9d0e07ac7030bc987b56978acf0bd7c4c501f985ffe35cf58b691d363c8d4223",
-      "size": 7388
+      "sha256": "2ddb186e6fdfbe44ea4d0f2a65fb464019aea88a7eac7893f38c720e10e1db36",
+      "size": 9353
     },
     {
       "path": "start.js",
-      "sha256": "15a31919eadc188e551a89824464bfdb520a8d04d157e8a0269ac9d65e9b251f",
-      "size": 12070
+      "sha256": "b871f9347be8dffb83aa0b03a8e1dcee5f1a4566fd89791cd88e8ad182f68a32",
+      "size": 13820
     },
     {
       "path": "使用说明.md",

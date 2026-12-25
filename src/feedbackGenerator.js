@@ -121,7 +121,7 @@ function generateFeedbackReports(dateStr, entries, settings) {
 
   // 二、上课睡觉情况
   t1Lines.push('二、上课睡觉情况');
-  const sleepClassSet = new Set(sleepEntries.map(e => `${e.class_code}-${e.slot}-${e.period_num}`));
+  const sleepClassSet = new Set(sleepEntries.map(e => e.class_code));
   const totalSleepClasses = sleepClassSet.size;
   const totalSleepStudents = sleepEntries.reduce((sum, e) => sum + (Number(e.sleep_count) > 0 ? Number(e.sleep_count) : 1), 0);
 

@@ -60,6 +60,54 @@ function findBestModelCandidate() {
   return list.length > 0 ? list[0] : null;
 }
 
+const ROOT_DIR = path.join(__dirname, '..');
+
+function getNativeSherpaPkgName() {
+  if (process.platform === 'win32') {
+    if (process.arch === 'arm64') return 'sherpa-onnx-win-arm64';
+    if (process.arch === 'ia32') return 'sherpa-onnx-win-ia32';
+    return 'sherpa-onnx-win-x64';
+  }
+  if (process.platform === 'linux') {
+    if (process.arch === 'arm64') return 'sherpa-onnx-linux-arm64';
+    if (process.arch === 'x64') return 'sherpa-onnx-linux-x64';
+  }
+  if (process.platform === 'darwin') {
+    if (process.arch === 'arm64') return 'sherpa-onnx-darwin-arm64';
+    return 'sherpa-onnx-darwin-x64';
+  }
+  return null;
+}
+
+function getInstalledPkgVersion(pkgName) {
+  if (!pkgName) return null;
+  try {
+    const pkgPath = path.join(ROOT_DIR, 'node_modules', pkgName, 'package.json');
+    if (!fs.existsSync(pkgPath)) return null;
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+    return pkg?.version || null;
+  } catch {
+    return null;
+  }
+}
+
+function getNativeBinaryInfo() {
+  const nativePkgName = getNativeSherpaPkgName();
+  const sherpaVersion = getInstalledPkgVersion('sherpa-onnx-node');
+  if (!nativePkgName) {
+    return { nativePkgName: null, nativeBinExists: true, nativeVersion: null, sherpaVersion };
+  }
+  const binPath = path.join(ROOT_DIR, 'node_modules', nativePkgName, 'sherpa-onnx.node');
+  let nativeBinExists = false;
+  try {
+    nativeBinExists = fs.existsSync(binPath) && fs.statSync(binPath).size >= 100 * 1024;
+  } catch {
+    nativeBinExists = false;
+  }
+  const nativeVersion = getInstalledPkgVersion(nativePkgName);
+  return { nativePkgName, nativeBinExists, nativeVersion, sherpaVersion };
+}
+
 function clearFailedSherpaCache() {
   for (const key of Object.keys(require.cache)) {
     if (key.includes('sherpa-onnx')) {
@@ -70,16 +118,40 @@ function clearFailedSherpaCache() {
 
 function getAsrStatus() {
   const best = activeCandidate || findBestModelCandidate();
-  const staleMissingModelErr = Boolean(best && loadError && String(loadError.message || '').includes('离线语音模型尚未就绪'));
-  if (staleMissingModelErr) loadError = null;
+  const binInfo = getNativeBinaryInfo();
+  const errMsg = loadError ? String(loadError.message || '') : '';
+  const staleMissingModelErr = Boolean(best && errMsg.includes('离线语音模型尚未就绪'));
+  const staleMissingNativeErr = Boolean(
+    best && binInfo.nativeBinExists && (errMsg.includes('sherpa-onnx') || errMsg.includes('Cannot find module'))
+  );
+  if (staleMissingModelErr || staleMissingNativeErr) {
+    loadError = null;
+  }
   return {
     ready: Boolean(recognizer),
     modelExists: Boolean(best),
     modelId: best ? best.id : null,
+    nativePkgName: binInfo.nativePkgName,
+    nativeBinExists: binInfo.nativeBinExists,
+    nativeVersion: binInfo.nativeVersion,
+    sherpaVersion: binInfo.sherpaVersion,
     loading: isLoading,
     error: loadError ? loadError.message : null,
     engine: best ? best.label : '未检测到本地语音模型（后台下载中）'
   };
+}
+
+function tryWarmup() {
+  if (recognizer || isLoading) return getAsrStatus();
+  const best = findBestModelCandidate();
+  const binInfo = getNativeBinaryInfo();
+  if (!best || !binInfo.nativeBinExists) return getAsrStatus();
+  try {
+    initRecognizer();
+  } catch {
+    // loadError is recorded inside initRecognizer
+  }
+  return getAsrStatus();
 }
 
 function initRecognizer() {
@@ -360,6 +432,8 @@ function transcribeWavBuffer(wavBuffer) {
 
 module.exports = {
   getAsrStatus,
+  getNativeBinaryInfo,
+  tryWarmup,
   initRecognizer,
   parseWavBuffer,
   preprocessSpeechSamples,
