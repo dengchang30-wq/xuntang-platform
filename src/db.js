@@ -26,13 +26,59 @@ const DEFAULT_TERM_ID = 'term_2026_spring';
 let SQL = null;
 let db = null;
 
+function sleepSyncMs(ms) {
+  if (ms <= 0) return;
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  } catch {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      // fallback wait
+    }
+  }
+}
+
 function persistDb() {
   if (!db) return;
   fs.mkdirSync(DATA_DIR, { recursive: true });
-  const data = db.export();
-  const tmpPath = `${DB_PATH}.tmp`;
-  fs.writeFileSync(tmpPath, Buffer.from(data));
-  fs.renameSync(tmpPath, DB_PATH);
+  const buf = Buffer.from(db.export());
+  const tmpPath = `${DB_PATH}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpPath, buf);
+
+  const retryDelays = [40, 100, 200];
+  let lastErr = null;
+  try {
+    for (let i = 0; i <= retryDelays.length; i++) {
+      try {
+        fs.renameSync(tmpPath, DB_PATH);
+        lastErr = null;
+        return;
+      } catch (err) {
+        lastErr = err;
+        const transient = err && (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES');
+        if (!transient || i === retryDelays.length) break;
+        sleepSyncMs(retryDelays[i]);
+      }
+    }
+
+    // Fallback on Windows when rename is temporarily blocked by AV/file indexer: copyFileSync overwrite
+    if (lastErr && (lastErr.code === 'EPERM' || lastErr.code === 'EBUSY' || lastErr.code === 'EACCES')) {
+      for (let i = 0; i < 3; i++) {
+        try {
+          fs.copyFileSync(tmpPath, DB_PATH);
+          return;
+        } catch (copyErr) {
+          lastErr = copyErr;
+          if (i < 2) sleepSyncMs(80 * (i + 1));
+        }
+      }
+    }
+    throw lastErr;
+  } finally {
+    if (fs.existsSync(tmpPath)) {
+      try { fs.unlinkSync(tmpPath); } catch {}
+    }
+  }
 }
 
 function queryAll(sql, params = []) {
@@ -325,6 +371,23 @@ function getTermById(termId) {
   return hydrateTermRow(row) || getActiveTerm();
 }
 
+function syncBlankTodayPatrolDayToActiveTerm() {
+  const today = getTodayDateStr();
+  const day = queryOne('SELECT * FROM patrol_days WHERE date = ?', [today]);
+  if (!day || day.feedback_status === 'completed') return;
+  const entryRow = queryOne('SELECT COUNT(*) AS cnt FROM patrol_entries WHERE date = ?', [today]);
+  if (Number(entryRow?.cnt || 0) > 0) return;
+
+  const term = getActiveTerm();
+  const { weekday } = parseDateParts(today);
+  const weekNum = getWeekNumber(today, term.termStartMonday);
+  const dutyTeacher = term.dutySchedule[String(weekday)] || term.dutySchedule[weekday] || '';
+  db.run(
+    "UPDATE patrol_days SET term_id = ?, week_num = ?, duty_teacher = ?, grade_slots_json = '{}' WHERE date = ?",
+    [term.id, weekNum, dutyTeacher, today]
+  );
+}
+
 function createTerm({ name, termStartMonday, gradesConfig, teachers, extraTeachers = [], dutySchedule, upgradeGrades = false, activate = true }) {
   const current = getActiveTerm();
   const baseGrades = Array.isArray(gradesConfig) && gradesConfig.length === 3
@@ -369,6 +432,10 @@ function createTerm({ name, termStartMonday, gradesConfig, teachers, extraTeache
     nowIso
   ]);
 
+  if (activate) {
+    syncBlankTodayPatrolDayToActiveTerm();
+  }
+
   persistDb();
   return getTermById(id);
 }
@@ -378,6 +445,7 @@ function switchActiveTerm(termId) {
   if (!exists) throw new Error('未找到指定的学期');
   db.run('UPDATE terms SET is_active = 0');
   db.run('UPDATE terms SET is_active = 1 WHERE id = ?', [termId]);
+  syncBlankTodayPatrolDayToActiveTerm();
   persistDb();
   return getActiveTerm();
 }
@@ -778,7 +846,7 @@ function listRecentPatrolDays(limit = 30, termId = null) {
     SELECT d.*,
       (SELECT GROUP_CONCAT(DISTINCT e.recorder) FROM patrol_entries e WHERE e.date = d.date AND e.recorder != '') AS actual_recorders,
       (SELECT COUNT(*) FROM patrol_entries e WHERE e.date = d.date AND (e.teacher != '' OR e.content != '' OR e.rating != '')) AS entry_count,
-      (SELECT COUNT(*) FROM patrol_entries e WHERE e.date = d.date AND e.category = 'sleep') AS sleep_class_count,
+      (SELECT COUNT(DISTINCT e.class_code) FROM patrol_entries e WHERE e.date = d.date AND e.category = 'sleep') AS sleep_class_count,
       (SELECT COALESCE(SUM(e.sleep_count), 0) FROM patrol_entries e WHERE e.date = d.date AND e.category = 'sleep') AS sleep_student_count,
       (SELECT COUNT(*) FROM patrol_entries e WHERE e.date = d.date AND e.category = 'praise') AS praise_count,
       (SELECT COUNT(*) FROM patrol_entries e WHERE e.date = d.date AND e.category = 'other') AS other_count
@@ -824,8 +892,8 @@ function upsertPatrolEntry(entry) {
   const gradeSlotState = gradeSlots[clsMeta.grade];
   const needsAutofill = gradeSlotState && (
     (entry.slot === 'early' && !gradeSlotState.early) ||
-    (entry.slot === 'am' && gradeSlotState.am !== pNum) ||
-    (entry.slot === 'pm' && gradeSlotState.pm !== pNum)
+    (entry.slot === 'am' && gradeSlotState.am == null) ||
+    (entry.slot === 'pm' && gradeSlotState.pm == null)
   );
 
   if (needsAutofill && clsMeta.grade !== '其他') {
