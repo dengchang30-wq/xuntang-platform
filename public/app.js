@@ -672,7 +672,10 @@
       renderGradeTabLabels();
       renderSettingsForm();
       state.fullTimetable = null;
-      if (state.activeTab === 'school-timetable') loadFullTimetable();
+      if (state.activeTab === 'timetable') {
+        if (state.ttSubView === 'full') loadFullTimetable(true);
+        else loadTimetable();
+      }
       loadDay(state.currentDate);
       loadHistory();
       toast(`已切换到学期：${msg.activeTerm?.name || ''}`, 'success');
@@ -690,8 +693,10 @@
         }).catch(() => {});
       }
       state.fullTimetable = null;
-      if (state.activeTab === 'timetable') loadTimetable();
-      if (state.activeTab === 'school-timetable') loadFullTimetable();
+      if (state.activeTab === 'timetable') {
+        if (state.ttSubView === 'full') loadFullTimetable(true);
+        else loadTimetable();
+      }
       toast('课表与本校教师名单已更新', 'success');
     } else if (msg.type === 'new_day_ready') {
       state.today = msg.date;
@@ -2302,7 +2307,7 @@
     $('#subSlot').value = slot;
     $('#subPeriodNum').value = periodNum || 0;
     $('#subModalTitle').textContent = `${classCode} 班临时换课/代课（仅本次）`;
-    $('#subModalSub').textContent = `${periodLabelFromSlot(slot, periodNum)} · 仅改今天这一节，不影响下周课表；长期换课请到【全校课表】`;
+    $('#subModalSub').textContent = `${periodLabelFromSlot(slot, periodNum)} · 仅改今天这一节，不影响下周课表；长期换课请到【课表 → 全校总课表】`;
     $('#subTeacherInput').value = currentTeacher || '';
     $('#subTeacherModal').classList.remove('hidden');
     setTimeout(() => {
@@ -2553,16 +2558,32 @@
   }
 
   // ==================== TAB SWITCHING ====================
-  function switchTab(tabName) {
-    state.activeTab = tabName;
-    $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `panel-${tabName}`));
-    $$('.nav-tab, .mobile-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
-
-    if (tabName === 'timetable') {
+  function switchTimetableSubView(viewName = 'period', forceReload = false) {
+    const view = viewName === 'full' ? 'full' : 'period';
+    state.ttSubView = view;
+    $$('#ttSubViewTabs .pill').forEach(b => b.classList.toggle('active', b.dataset.ttView === view));
+    $('#ttViewPeriod')?.classList.toggle('hidden', view !== 'period');
+    $('#ttViewFull')?.classList.toggle('hidden', view !== 'full');
+    if (view === 'full') {
+      loadFullTimetable(forceReload);
+    } else {
       loadTimetable();
-    } else if (tabName === 'school-timetable') {
-      loadFullTimetable();
-    } else if (tabName === 'feedback') {
+    }
+  }
+
+  function switchTab(tabName) {
+    let targetTab = tabName;
+    if (targetTab === 'school-timetable') {
+      targetTab = 'timetable';
+      state.ttSubView = 'full';
+    }
+    state.activeTab = targetTab;
+    $$('.tab-panel').forEach(p => p.classList.toggle('active', p.id === `panel-${targetTab}`));
+    $$('.nav-tab, .mobile-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === targetTab));
+
+    if (targetTab === 'timetable') {
+      switchTimetableSubView(state.ttSubView || 'period');
+    } else if (targetTab === 'feedback') {
       loadHistory();
     }
   }
@@ -2571,6 +2592,12 @@
   function bindEvents() {
     $$('.nav-tab, .mobile-nav-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+    $('#ttSubViewTabs')?.addEventListener('click', e => {
+      const btn = e.target.closest('.pill');
+      if (btn && btn.dataset.ttView) {
+        switchTimetableSubView(btn.dataset.ttView);
+      }
     });
 
     $('#datePicker').addEventListener('change', e => {
@@ -3016,8 +3043,10 @@
         $('#ttCellModal').classList.add('hidden');
         state.fullTimetable = null;
         toast('长期课表已保存，下周及以后自动按新任课老师生效！', 'success');
-        if (state.activeTab === 'timetable') loadTimetable();
-        if (state.activeTab === 'school-timetable') loadFullTimetable(true);
+        if (state.activeTab === 'timetable') {
+          if (state.ttSubView === 'full') loadFullTimetable(true);
+          else loadTimetable();
+        }
       } catch (err) {
         toast(err.message, 'error');
       }
@@ -3104,7 +3133,10 @@
         renderSettingsForm();
         await loadDay(state.currentDate);
         await loadHistory();
-        if (state.activeTab === 'school-timetable') loadFullTimetable(true);
+        if (state.activeTab === 'timetable') {
+          if (state.ttSubView === 'full') loadFullTimetable(true);
+          else loadTimetable();
+        }
         toast(`已切换到：${res.activeTerm.name}`, 'success');
       } catch (err) {
         toast(err.message, 'error');
@@ -3274,8 +3306,10 @@
           renderSchoolTeacherDatalist();
         }
         toast(`课表导入成功：${res.classCount} 个班，共 ${res.entryCount} 条课时（全校课表已同步更新）`, 'success');
-        if (state.activeTab === 'timetable') loadTimetable();
-        if (state.activeTab === 'school-timetable') loadFullTimetable(true);
+        if (state.activeTab === 'timetable') {
+          if (state.ttSubView === 'full') loadFullTimetable(true);
+          else loadTimetable();
+        }
       } catch (err) {
         toast(err.message, 'error');
       } finally {
