@@ -182,7 +182,17 @@ async function run() {
     assert.ok(cleanT1.includes('未发现违纪情况') && cleanT1.includes('二、改进建议'), '零违纪场景应正常生成鼓励性建议');
   });
 
-  console.log(`\n全部 ${checks.length} 项语音稳定性与反馈模板自检通过！`);
+  await check('移动端底部导航合并为单排 4 图标且悬浮语音按钮避让底部导航栏', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'styles.css'), 'utf8');
+    const navButtons = html.match(/class="mobile-nav-btn[^"]*"/g) || [];
+    assert.strictEqual(navButtons.length, 4, `移动端底部导航应为 4 个图标，当前为 ${navButtons.length}`);
+    assert.ok(html.includes('id="ttSubViewTabs"'), '课表页必须包含按节次/全校总课表切换');
+    assert.ok(css.includes('grid-template-columns: repeat(4, 1fr)'), '移动端底部导航必须为单排 4 列');
+    assert.ok(css.includes('bottom: calc(168px + env(safe-area-inset-bottom, 0px))'), '移动端悬浮语音按钮需上移避开底部导航');
+  });
+
+  console.log(`\n全部 ${checks.length} 项语音稳定性与界面布局自检通过！`);
 }
 
 run().catch(err => {

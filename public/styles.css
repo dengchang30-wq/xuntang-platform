@@ -1536,7 +1536,7 @@ input:focus, select:focus, textarea:focus {
   background: rgba(255, 255, 255, 0.98);
   border-top: 1px solid var(--border);
   padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, 1fr);
 }
 
 .mobile-nav-btn {
@@ -2579,10 +2579,25 @@ input:focus, select:focus, textarea:focus {
   flex-wrap: wrap;
 }
 
+.tt-subview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-bottom: 10px;
+}
+
+.tt-subview-bar .pill-group {
+  background: #fff;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+
 @media (max-width: 768px) {
   .voice-fab-toggle {
     top: auto;
-    bottom: 76px;
+    bottom: calc(168px + env(safe-area-inset-bottom, 0px));
     right: 14px;
     transform: none;
     width: 50px;
@@ -2604,11 +2619,11 @@ input:focus, select:focus, textarea:focus {
   .voice-floating-drawer {
     right: 10px;
     left: auto;
-    bottom: 132px;
-    width: 62vw;
-    min-width: 210px;
-    max-width: 270px;
-    max-height: calc(100dvh - 190px);
+    bottom: calc(226px + env(safe-area-inset-bottom, 0px));
+    width: 66vw;
+    min-width: 215px;
+    max-width: 280px;
+    max-height: calc(100dvh - 285px);
   }
 
   .voice-wave-overlay {
