@@ -157,7 +157,32 @@ async function run() {
     assert.ok(fs.existsSync(path.join(ROOT, 'deploy', 'install-linux.sh')), '缺少 Linux 一键部署脚本');
   });
 
-  console.log(`\n全部 ${checks.length} 项语音稳定性与云部署自检通过！`);
+  await check('src/feedbackGenerator.js 模板一按节次分条汇总并随当天巡查动态生成改进建议', () => {
+    const { generateFeedbackReports } = require('./feedbackGenerator');
+    const { buildDefaultClasses, DEFAULT_TEMPLATE_CONFIG } = require('./constants');
+    const settings = { classes: buildDefaultClasses(), templateConfig: DEFAULT_TEMPLATE_CONFIG, termStartMonday: '2026-08-31' };
+    const entries = [
+      { class_code: '2402', slot: 'early', period_num: 0, category: 'other', content: '1-3和2-3讲话' },
+      { class_code: '2603', slot: 'am', period_num: 4, category: 'other', content: '4-倒1和5-倒2讲话' },
+      { class_code: '2604', slot: 'am', period_num: 4, category: 'other', content: '3-倒1和4-倒1嬉闹' },
+      { class_code: '2607', slot: 'am', period_num: 4, category: 'other', content: '1-倒2玩玩具' },
+      { class_code: '2504', slot: 'pm', period_num: 5, category: 'sleep', sleep_count: 1, content: '2-4睡觉' }
+    ];
+    const day = { week_num: 17, grade_slots: { '九年级': { early: true, am: null, pm: null }, '七年级': { early: false, am: 4, pm: null }, '八年级': { early: false, am: null, pm: 5 } } };
+    const { template1 } = generateFeedbackReports('2026-12-21', entries, settings, day);
+    assert.ok(template1.startsWith('第17周 2026年12月21日 星期一\n一、早自习巡查情况'), '模板一首行与早自习标题不匹配');
+    assert.ok(template1.includes('二、上午第4节课课堂巡查情况'), '模板一上午节次标题不匹配');
+    assert.ok(template1.includes('少数班级有学生讲话、嬉闹或玩玩具：2603班4-倒1和5-倒2讲话；2604班3-倒1和4-倒1嬉闹；2607班1-倒2玩玩具。'), '上午违纪汇总格式不匹配');
+    assert.ok(template1.includes('三、下午第5节课课堂巡查情况'), '模板一下午节次标题不匹配');
+    assert.ok(template1.includes('四、改进建议'), '模板一改进建议编号不匹配');
+    assert.ok(template1.includes('兼顾前后排学生听课状态'), '后排违纪时应动态提示兼顾前后排');
+    assert.ok(template1.includes('早自习氛围'), '早自习有违纪时应动态生成早自习引导建议');
+
+    const { template1: cleanT1 } = generateFeedbackReports('2026-12-28', [], settings, { week_num: 18, grade_slots: { '七年级': { early: false, am: 1, pm: null } } });
+    assert.ok(cleanT1.includes('未发现违纪情况') && cleanT1.includes('二、改进建议'), '零违纪场景应正常生成鼓励性建议');
+  });
+
+  console.log(`\n全部 ${checks.length} 项语音稳定性与反馈模板自检通过！`);
 }
 
 run().catch(err => {

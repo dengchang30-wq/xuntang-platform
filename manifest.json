@@ -1,7 +1,7 @@
 {
-  "version": "1.0.22",
-  "notes": "1. 根治网页语音不可用（SHA-256 证书 + 动态公网 IP SAN 热重载 + HTTP/微信直接录音兜底 + ASR 自动预热自愈）；2. 修复新建/切换学期当天串回旧学期、单班改节次误覆盖全年级、Windows 并发保存 EPERM/EBUSY 容错；3. 修复手机端底部导航 5 列排版、课表编辑保留单双周老师、睡觉班数按班去重与全年级一键填入防误触确认。",
-  "updatedAt": "2026-12-25T14:29:38.253Z",
+  "version": "1.0.23",
+  "notes": "1. 模板一每日巡堂反馈改为按周次日期开头、分早自习与各巡查节次精简汇总（如 2402班1-3和2-3讲话；2504班2-4睡觉）；2. 改进建议根据当天实际巡查情况（睡觉/午休、讲话、嬉闹、玩玩具、电子产品、早自习纪律、后排集中、重复违纪班级或全天零违纪）动态生成。",
+  "updatedAt": "2026-12-28T07:10:23.074Z",
   "files": [
     {
       "path": "package.json",
@@ -15,8 +15,8 @@
     },
     {
       "path": "public/index.html",
-      "sha256": "186873fb171dae35532690aa6b73b419c019d6410f88a6ae3050e95188202163",
-      "size": 42274
+      "sha256": "6c783880f7ea1e659ff1588e36431f1ad45b3499ce59763951a9dcb7e0019a98",
+      "size": 42313
     },
     {
       "path": "public/styles.css",
@@ -45,8 +45,8 @@
     },
     {
       "path": "src/feedbackGenerator.js",
-      "sha256": "dcc0850e3c9b52244048c7fb182900133a692ae9c2557b72badf8fc1aaabd5e6",
-      "size": 7540
+      "sha256": "50948d7922c2c3de89fc6b9702ea0c7eb5d752d768c7532535afe356a4cb8190",
+      "size": 20282
     },
     {
       "path": "src/httpsHelper.js",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "69ba270fa7175c833cf9603edafa46c4aad1f481660563a63c3132ab21de2d0e",
-      "size": 48220
+      "sha256": "94c288369d132aefba278df2983278a5ec60c73407b7da56802f21976d8a44bb",
+      "size": 48225
     },
     {
       "path": "src/teacherMatcher.js",
@@ -75,13 +75,13 @@
     },
     {
       "path": "src/voiceParser.js",
-      "sha256": "c206a4f71f2ecfb59cd2d6542c217ac3a9d24dbb389e4012ed2306837a60ebf7",
-      "size": 24670
+      "sha256": "6e856db4ffd9df8f91545c73234a13b3fab5037bb4dfae98c5b5b91c2129d6a6",
+      "size": 24700
     },
     {
       "path": "src/voiceSelfTest.js",
-      "sha256": "2ddb186e6fdfbe44ea4d0f2a65fb464019aea88a7eac7893f38c720e10e1db36",
-      "size": 9353
+      "sha256": "0bed7dd03ddfab28c21151d7514ccd456c5ed4b72138385f61eb35c47036fb6c",
+      "size": 11889
     },
     {
       "path": "start.js",
