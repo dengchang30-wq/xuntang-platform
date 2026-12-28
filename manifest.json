@@ -1,7 +1,7 @@
 {
-  "version": "1.0.24",
-  "notes": "1. 移动端与桌面端导航合并「课表」与「全校课表」为一个「课表」入口，底部精简为单排 4 图标（巡堂/课表/反馈/设置），课表页内一键切换「按节次查老师」与「全校总课表（长期调课）」；2. 移动端悬浮语音按钮大幅上移避让底部导航栏与安全区，不再误触或遮挡最下排图标。",
-  "updatedAt": "2026-12-28T07:15:00.780Z",
+  "version": "1.0.25",
+  "notes": "日历标注已巡课日期防误触；课表上传仅保留在全校总课表并精简按钮文字；悬浮语音按键支持自由拖动放置并记忆位置",
+  "updatedAt": "2026-12-28T07:32:46.510Z",
   "files": [
     {
       "path": "package.json",
@@ -10,18 +10,18 @@
     },
     {
       "path": "public/app.js",
-      "sha256": "5ba81111a6a51fda33ce8d82a11e20e35ae901618385777faf06fc3f18279d84",
-      "size": 159221
+      "sha256": "518754ff054775bc201cf0ea03b953a9d455998e32d26e20579154b21cef6192",
+      "size": 172503
     },
     {
       "path": "public/index.html",
-      "sha256": "0d8019e599515364694bb20c571881d156d925851ae953d216a44da42707417d",
-      "size": 42037
+      "sha256": "0c102cbecc6fcd19470efbe2ba5f481e921906704bad82b8eba1e55c7d7630a3",
+      "size": 44295
     },
     {
       "path": "public/styles.css",
-      "sha256": "13916c0b8fb3a76effaf0109a0ee4cd516237384ce02d30dbb1736ace827e087",
-      "size": 50219
+      "sha256": "cbaabef32abf7a9eb3edc0405d43259cf23838e3b623f9508ecdcfc1ba91f983",
+      "size": 56910
     },
     {
       "path": "src/asr.js",
@@ -35,8 +35,8 @@
     },
     {
       "path": "src/db.js",
-      "sha256": "96142391382ba3674f6777ff279a95ad00ddd74dd7e38de2cc6c9bbef53df686",
-      "size": 39383
+      "sha256": "4c181b36a71b42083ff2c630d900869cce5a832bdd2caf9b352d45ee2900e71f",
+      "size": 40464
     },
     {
       "path": "src/excelExporter.js",
@@ -55,8 +55,8 @@
     },
     {
       "path": "src/server.js",
-      "sha256": "94c288369d132aefba278df2983278a5ec60c73407b7da56802f21976d8a44bb",
-      "size": 48225
+      "sha256": "4ecb1bcf27792c0de237ccac45cbbef3e9194730ef0555b4e1b7923e51563cf2",
+      "size": 48976
     },
     {
       "path": "src/teacherMatcher.js",
@@ -80,8 +80,8 @@
     },
     {
       "path": "src/voiceSelfTest.js",
-      "sha256": "a027c1230387a3752e40364b87cb47a9fbde54b5778ac1eaf483e6d73520c5b1",
-      "size": 12738
+      "sha256": "38fb7e721741e5e9a78893a6879befb7d120822dba0875650c8fe831dc5a4709",
+      "size": 15867
     },
     {
       "path": "start.js",
