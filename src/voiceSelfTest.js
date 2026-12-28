@@ -192,6 +192,40 @@ async function run() {
     assert.ok(css.includes('bottom: calc(168px + env(safe-area-inset-bottom, 0px))'), '移动端悬浮语音按钮需上移避开底部导航');
   });
 
+  await check('已巡课日期日历标注与历史日期防误触提醒完备', () => {
+    const db = require('./db');
+    assert.strictEqual(typeof db.listPatrolledCalendarMarks, 'function', 'db.js 必须导出 listPatrolledCalendarMarks');
+    const serverSrc = fs.readFileSync(path.join(ROOT, 'src', 'server.js'), 'utf8');
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'styles.css'), 'utf8');
+    const appJs = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
+
+    assert.ok(serverSrc.includes("'/api/calendar-marks'"), 'server.js 必须提供 /api/calendar-marks 接口');
+    assert.ok(serverSrc.includes('listPatrolledCalendarMarks()'), 'server.js 必须下发全学期已巡日期标注');
+    assert.ok(html.includes('id="btnOpenCalendar"'), '顶部日期栏必须包含自定义日历触发按钮');
+    assert.ok(html.includes('id="datePatrolledBadge"'), '顶部日期栏必须包含当前日已巡徽标');
+    assert.ok(html.includes('id="calendarPopover"') && html.includes('id="calendarGrid"'), '页面必须包含自定义月历弹窗');
+    assert.ok(html.includes('id="historyDateGuard"'), '巡堂页必须包含历史已巡日期防误触提醒条');
+    assert.ok(appJs.includes('patrolledDatesMap') && appJs.includes('renderCalendarGrid') && appJs.includes('renderHistoryDateGuard'), 'app.js 必须包含已巡日历渲染与防误触提示逻辑');
+    assert.ok(css.includes('.cal-day.is-patrolled') && css.includes('.history-date-guard'), 'styles.css 必须包含已巡日期高亮与防误触条样式');
+  });
+
+  await check('总课表专属上传、精简按钮文案与悬浮语音按钮自由拖动完备', () => {
+    const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(ROOT, 'public', 'styles.css'), 'utf8');
+    const appJs = fs.readFileSync(path.join(ROOT, 'public', 'app.js'), 'utf8');
+
+    assert.ok(!html.includes('id="btnImportTimetable"'), '按节次查老师页不应保留上传课表按钮');
+    assert.ok(!html.includes('全校总课表（长期调课）'), '全校总课表后不应保留括号“长期调课”');
+    assert.ok(html.includes('data-tt-view="full">全校总课表</button>'), '课表切换栏应显示简洁的“全校总课表”');
+    const fullSectionIdx = html.indexOf('id="ttViewFull"');
+    const importBtnIdx = html.indexOf('id="btnImportFullTimetable"');
+    const fileInputIdx = html.indexOf('id="timetableFileInput"');
+    assert.ok(fullSectionIdx > 0 && importBtnIdx > fullSectionIdx && fileInputIdx > fullSectionIdx, '新课表上传按钮与文件控件必须位于全校总课表内');
+    assert.ok(appJs.includes('VOICE_FAB_POS_KEY') && appJs.includes('applyVoiceFabPosition') && appJs.includes('DRAG_THRESHOLD_PX'), 'app.js 必须支持悬浮语音键自由拖动与位置记忆');
+    assert.ok(css.includes('.voice-fab-toggle.is-positioned') && css.includes('.voice-fab-toggle.is-dragging'), 'styles.css 必须包含悬浮语音键自由定位与拖动样式');
+  });
+
   console.log(`\n全部 ${checks.length} 项语音稳定性与界面布局自检通过！`);
 }
 

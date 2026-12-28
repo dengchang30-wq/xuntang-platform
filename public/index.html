@@ -30,7 +30,17 @@
 
         <div class="date-switcher">
           <button class="icon-btn" id="btnPrevDay" title="前一天" aria-label="前一天">‹</button>
-          <input type="date" id="datePicker" aria-label="选择巡堂日期" />
+          <input type="hidden" id="datePicker" />
+          <button type="button" class="date-trigger-btn" id="btnOpenCalendar" title="打开巡堂日历（绿色标记为已巡课日期）" aria-label="打开巡堂日历" aria-haspopup="dialog" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="18" rx="2"/>
+              <line x1="16" y1="2" x2="16" y2="6"/>
+              <line x1="8" y1="2" x2="8" y2="6"/>
+              <line x1="3" y1="10" x2="21" y2="10"/>
+            </svg>
+            <span class="date-trigger-text" id="datePickerLabel">----</span>
+            <span class="date-patrolled-badge hidden" id="datePatrolledBadge">已巡</span>
+          </button>
           <button class="icon-btn" id="btnNextDay" title="后一天" aria-label="后一天">›</button>
           <button class="btn-chip" id="btnToday">今天</button>
         </div>
@@ -104,6 +114,9 @@
 
       <!-- Patrol Sheet Toolbar (Voice entry moved to always-available right-side floating toggle) -->
       <div class="card sheet-card">
+        <!-- Non-today / patrolled historical date guard banner (防误触提醒) -->
+        <div class="history-date-guard hidden" id="historyDateGuard" role="status"></div>
+
         <!-- Today's Selected Patrol Sessions Summary (up to 3/day) -->
         <div class="today-sessions-bar" id="todaySessionsBar"></div>
 
@@ -112,12 +125,12 @@
             <button class="grade-tab active" data-grade="七年级">七年级 (2601-2616)</button>
             <button class="grade-tab" data-grade="八年级">八年级 (2501-2516)</button>
             <button class="grade-tab" data-grade="九年级">九年级 (2401-2417)</button>
-            <button class="grade-tab" data-grade="all">今日已选汇总</button>
+            <button class="grade-tab" data-grade="all">已选汇总</button>
           </div>
 
           <div class="sheet-actions">
             <span class="sheet-tip">先点选下方要查的那一节课 → 仅出现该节次登记表（前3次自动标 <strong>A</strong>，超过3次等第默认留空）</span>
-            <button type="button" class="btn-primary btn-sm" id="btnExportTodayImage">📷 导出当日表格图片</button>
+            <button type="button" class="btn-primary btn-sm" id="btnExportTodayImage" title="导出当日巡堂表格图片">导出表格图</button>
             <button type="button" class="btn-outline btn-sm" id="btnQuickExport">当日 Excel</button>
           </div>
         </div>
@@ -127,7 +140,7 @@
           <button class="slot-pill active" data-slot="early">早自习</button>
           <button class="slot-pill" data-slot="am">上午</button>
           <button class="slot-pill" data-slot="pm">下午</button>
-          <button class="slot-pill" data-slot="logged">仅看问题/表扬</button>
+          <button class="slot-pill" data-slot="logged">问题/表扬</button>
         </div>
 
         <!-- Patrol Sheet Content (Renders ONLY selected patrol sessions!) -->
@@ -140,20 +153,18 @@
       <div class="tt-subview-bar">
         <div class="pill-group" id="ttSubViewTabs" role="tablist" aria-label="课表视图切换">
           <button type="button" class="pill active" data-tt-view="period">按节次查老师</button>
-          <button type="button" class="pill" data-tt-view="full">全校总课表（长期调课）</button>
+          <button type="button" class="pill" data-tt-view="full">全校总课表</button>
         </div>
       </div>
 
       <div class="card" id="ttViewPeriod">
         <div class="card-header">
           <div>
-            <h2 class="card-title">课表（按节次检索上课老师）</h2>
+            <h2 class="card-title">按节次查老师</h2>
             <p class="card-desc">已内置全校 49 个班课表，自动按当前周次识别单双周任课教师，点任意班级即可直接登记查课</p>
           </div>
           <div class="timetable-header-actions">
-            <button type="button" class="btn-primary btn-sm" id="btnAddTeacherFromTt">+ 添加新老师</button>
-            <button type="button" class="btn-outline" id="btnImportTimetable">导入新课表 Excel</button>
-            <input type="file" id="timetableFileInput" accept=".xlsx" class="hidden" />
+            <button type="button" class="btn-primary btn-sm" id="btnAddTeacherFromTt">+ 新老师</button>
           </div>
         </div>
 
@@ -177,9 +188,9 @@
               <button class="pill" data-val="am2">上午2</button>
               <button class="pill" data-val="am3">上午3</button>
               <button class="pill" data-val="am4">上午4</button>
-              <button class="pill" data-val="pm1">下午1(第5节)</button>
-              <button class="pill" data-val="pm2">下午2(第6节)</button>
-              <button class="pill" data-val="pm3">下午3(第7节)</button>
+              <button class="pill" data-val="pm1">下午1</button>
+              <button class="pill" data-val="pm2">下午2</button>
+              <button class="pill" data-val="pm3">下午3</button>
             </div>
           </div>
 
@@ -188,11 +199,11 @@
               <button class="pill active" data-val="七年级">七年级</button>
               <button class="pill" data-val="八年级">八年级</button>
               <button class="pill" data-val="九年级">九年级</button>
-              <button class="pill" data-val="all">全部年级</button>
+              <button class="pill" data-val="all">全部</button>
             </div>
 
             <div class="pill-group" id="ttParityPills">
-              <button class="pill active" data-val="auto">自动单双周</button>
+              <button class="pill active" data-val="auto">自动</button>
               <button class="pill" data-val="odd">单周</button>
               <button class="pill" data-val="even">双周</button>
             </div>
@@ -201,7 +212,7 @@
               <input type="text" id="ttSearchInput" placeholder="搜老师姓名 / 科目 / 班号 / 场地..." />
             </div>
 
-            <button type="button" class="btn-primary" id="btnApplyTimetableToPatrol">一键将本页老师填入巡堂表</button>
+            <button type="button" class="btn-primary" id="btnApplyTimetableToPatrol" title="将当前页任课老师填入今日巡堂表">填入巡堂表</button>
           </div>
         </div>
 
@@ -212,20 +223,21 @@
       <div class="card hidden" id="ttViewFull">
         <div class="card-header">
           <div>
-            <h2 class="card-title">全校课表（本学期总课表 · 长期换课调整）</h2>
-            <p class="card-desc">每学期上传新课表 Excel 后自动同步。<strong>点任意课格即可修改长期任课老师（永久生效）</strong>；巡堂登记页改老师仅对当天当节生效（一次性），不会影响下周课表。</p>
+            <h2 class="card-title">全校总课表</h2>
+            <p class="card-desc">点任意课格即可修改长期任课老师（永久生效）；巡堂登记页改老师仅对当天当节生效，不影响下周课表。</p>
           </div>
           <div class="timetable-header-actions">
-            <button type="button" class="btn-primary btn-sm" id="btnAddTeacherFromFullTt">+ 添加新老师</button>
-            <button type="button" class="btn-outline" id="btnImportFullTimetable">上传新学期课表 Excel</button>
+            <button type="button" class="btn-primary btn-sm" id="btnAddTeacherFromFullTt">+ 新老师</button>
+            <button type="button" class="btn-outline" id="btnImportFullTimetable" title="导入新学期课表 Excel 文件">上传新课表</button>
+            <input type="file" id="timetableFileInput" accept=".xlsx" class="hidden" />
           </div>
         </div>
 
         <div class="filter-bar">
           <div class="filter-row-bottom">
             <div class="pill-group" id="fullTtModePills">
-              <button type="button" class="pill active" data-val="class">按班级看周一至周五</button>
-              <button type="button" class="pill" data-val="teacher">按老师查全周课表</button>
+              <button type="button" class="pill active" data-val="class">按班级</button>
+              <button type="button" class="pill" data-val="teacher">按老师</button>
             </div>
             <div class="pill-group" id="fullTtGradePills">
               <button type="button" class="pill active" data-val="七年级">七年级</button>
@@ -252,12 +264,12 @@
           <p class="card-desc" id="feedbackBannerSub">根据当前巡堂记录自动实时生成，可微调文字后一键复制发微信群，并点击完成打卡</p>
         </div>
         <div class="feedback-banner-actions">
-          <button type="button" class="btn-primary" id="btnExportTermExcel">⬇ 下载本学期累计 Excel（开学至今·给领导检查）</button>
-          <button type="button" class="btn-outline" id="btnFeedbackExportImage">📷 导出当日表格图片</button>
+          <button type="button" class="btn-primary" id="btnExportTermExcel" title="下载开学至今的本学期累计巡堂台账">本学期 Excel</button>
+          <button type="button" class="btn-outline" id="btnFeedbackExportImage" title="导出当日巡堂表格图片">导出表格图</button>
           <button type="button" class="btn-outline" id="btnExportExcel">当日 Excel</button>
           <button type="button" class="btn-outline" id="btnExportWeekExcel">本周 Excel</button>
-          <button type="button" class="btn-primary" id="btnCompleteFeedback">一键完成今日反馈任务</button>
-          <button type="button" class="btn-secondary hidden" id="btnReopenFeedback">重新编辑反馈</button>
+          <button type="button" class="btn-primary" id="btnCompleteFeedback">完成反馈</button>
+          <button type="button" class="btn-secondary hidden" id="btnReopenFeedback">重新编辑</button>
         </div>
       </div>
 
@@ -268,7 +280,7 @@
               <h3 class="card-title">模板一：每日巡堂反馈</h3>
               <p class="card-desc">按早自习与各巡查节次分条汇总，并根据当天巡查情况自动生成针对性改进建议</p>
             </div>
-            <button type="button" class="btn-primary btn-sm" id="btnCopyT1">一键复制模板一</button>
+            <button type="button" class="btn-primary btn-sm" id="btnCopyT1">复制模板一</button>
           </div>
           <textarea class="feedback-textarea" id="feedbackT1Text" rows="16"></textarea>
         </div>
@@ -279,7 +291,7 @@
               <h3 class="card-title">模板二：巡堂通报（睡觉专项）</h3>
               <p class="card-desc">自动转换“八年级（3）班”、①②③编号及温馨提示</p>
             </div>
-            <button type="button" class="btn-primary btn-sm" id="btnCopyT2">一键复制模板二</button>
+            <button type="button" class="btn-primary btn-sm" id="btnCopyT2">复制模板二</button>
           </div>
           <textarea class="feedback-textarea" id="feedbackT2Text" rows="16"></textarea>
         </div>
@@ -305,9 +317,9 @@
           <div class="card-header">
             <div>
               <h2 class="card-title">多学期管理与一键升年级</h2>
-              <p class="card-desc">每学期独立保存课表、教师名单与巡堂总台账；新学期只需新建并导入新课表 Excel，历史学期随时切回导出</p>
+              <p class="card-desc">每学期独立保存课表、教师名单与巡堂总台账；新学期只需新建并在全校总课表上传新课表，历史学期随时切回导出</p>
             </div>
-            <button type="button" class="btn-primary btn-sm" id="btnOpenNewTerm">+ 新建/开启新学期</button>
+            <button type="button" class="btn-primary btn-sm" id="btnOpenNewTerm">+ 新建学期</button>
           </div>
           <div id="termsListBox" class="terms-list"></div>
         </div>
@@ -325,7 +337,7 @@
           </div>
           <div class="form-actions" style="gap:8px;margin-top:12px">
             <button type="button" class="btn-outline" id="btnCheckUpdate">检查更新</button>
-            <button type="button" class="btn-primary hidden" id="btnApplyUpdate">立即一键同步更新并重启</button>
+            <button type="button" class="btn-primary hidden" id="btnApplyUpdate">立即更新</button>
           </div>
         </div>
       </div>
@@ -358,7 +370,7 @@
           <div class="duty-schedule-grid" id="dutyScheduleGrid"></div>
 
           <div class="form-actions">
-            <button type="button" class="btn-primary" id="btnSaveBasicSettings">保存团队与排班设置</button>
+            <button type="button" class="btn-primary" id="btnSaveBasicSettings">保存设置</button>
           </div>
         </div>
 
@@ -387,7 +399,7 @@
           </div>
 
           <div class="form-actions">
-            <button type="button" class="btn-primary" id="btnSaveTemplateSettings">保存模板文案设置</button>
+            <button type="button" class="btn-primary" id="btnSaveTemplateSettings">保存模板</button>
           </div>
         </div>
       </div>
@@ -467,8 +479,8 @@
           <label for="efTeacher">任课教师（此处修改仅本日该节一次性生效，不影响下周课表）</label>
           <div class="input-with-btn">
             <input type="text" id="efTeacher" list="schoolTeacherRosterList" placeholder="输入或选择本校教师姓名" />
-            <button type="button" class="btn-outline btn-sm" id="btnLookupTeacher">按课表匹配</button>
-            <button type="button" class="btn-outline btn-sm" id="btnSaveNewTeacherFromEntry" title="发现新进/返岗老师时一键存入本校名单">+ 存新老师</button>
+            <button type="button" class="btn-outline btn-sm" id="btnLookupTeacher">匹配课表</button>
+            <button type="button" class="btn-outline btn-sm" id="btnSaveNewTeacherFromEntry" title="发现新进/返岗老师时一键存入本校名单">+ 存新师</button>
           </div>
           <div class="field-hint" id="efLessonHint"></div>
         </div>
@@ -495,11 +507,11 @@
 
         <div class="modal-footer">
           <div class="modal-footer-left">
-            <button type="button" class="btn-danger-text" id="btnDeleteEntry">清空登记</button>
+            <button type="button" class="btn-danger-text" id="btnDeleteEntry">清空</button>
           </div>
           <div class="modal-footer-right">
             <button type="button" class="btn-secondary" id="btnCancelEntry">取消</button>
-            <button type="submit" class="btn-primary">保存登记</button>
+            <button type="submit" class="btn-primary">保存</button>
           </div>
         </div>
       </form>
@@ -524,12 +536,12 @@
           <label for="subTeacherInput">本日该节实际代课/换课老师（一次性，不影响下周课表；长期调课请到【课表 → 全校总课表】修改）</label>
           <div class="input-with-btn">
             <input type="text" id="subTeacherInput" list="schoolTeacherRosterList" placeholder="输入或从本校名单选择" required />
-            <button type="button" class="btn-outline btn-sm" id="btnSaveNewTeacherFromSub" title="发现新进/返岗老师时一键存入本校名单">+ 存新老师</button>
+            <button type="button" class="btn-outline btn-sm" id="btnSaveNewTeacherFromSub" title="发现新进/返岗老师时一键存入本校名单">+ 存新师</button>
           </div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="btnCancelSubModal">取消</button>
-          <button type="submit" class="btn-primary">保存本次换课</button>
+          <button type="submit" class="btn-primary">保存换课</button>
         </div>
       </form>
     </div>
@@ -553,7 +565,7 @@
         <div class="field-hint" id="addTeacherExistingExtra"></div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="btnCancelAddTeacher">取消</button>
-          <button type="submit" class="btn-primary">保存到本校名单</button>
+          <button type="submit" class="btn-primary">保存名单</button>
         </div>
       </form>
     </div>
@@ -570,8 +582,8 @@
       </div>
       <div class="qr-body">
         <div class="qr-mode-tabs hidden" id="qrModeTabs">
-          <button type="button" class="pill active" data-qr-mode="http">普通直连（免警告）</button>
-          <button type="button" class="pill" data-qr-mode="https">HTTPS 语音版（长按说话）</button>
+          <button type="button" class="pill active" data-qr-mode="http">普通直连</button>
+          <button type="button" class="pill" data-qr-mode="https">HTTPS 语音版</button>
         </div>
         <img id="qrCodeImg" alt="局域网访问二维码" class="qr-img" />
         <p class="qr-tip" id="qrTipText">四位老师连接同一个校园网 / Wi-Fi 扫码即可打开。如需使用<strong>长按悬浮按钮直接语音识别</strong>，请切换到 <strong>HTTPS 语音版</strong>（首次打开若提示隐私风险，点「高级 → 继续前往」一次即可）。</p>
@@ -605,7 +617,7 @@
         <div class="form-field">
           <div style="display:flex;justify-content:space-between;align-items:center">
             <label>各年级入学届别与班级数</label>
-            <button type="button" class="btn-chip" id="btnUpgradeGradePrefixes">9月新学年：一键升年级 (+1届)</button>
+            <button type="button" class="btn-chip" id="btnUpgradeGradePrefixes">一键升年级 (+1届)</button>
           </div>
           <div class="grade-cfg-grid">
             <div class="grade-cfg-row">
@@ -636,7 +648,7 @@
 
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="btnCancelNewTerm">取消</button>
-          <button type="submit" class="btn-primary">创建并切换到此学期</button>
+          <button type="submit" class="btn-primary">创建并切换</button>
         </div>
       </form>
     </div>
@@ -682,7 +694,7 @@
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-secondary" id="btnCancelTtEdit">取消</button>
-          <button type="submit" class="btn-primary">保存此节课表</button>
+          <button type="submit" class="btn-primary">保存课表</button>
         </div>
       </form>
     </div>
@@ -703,13 +715,13 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" id="btnCancelImageExport">关闭</button>
-        <a class="btn-primary" id="btnDownloadImageLink" download="课堂巡查记载表.png" style="text-decoration:none;display:inline-flex;align-items:center">⬇ 保存/下载高清图片</a>
+        <a class="btn-primary" id="btnDownloadImageLink" download="课堂巡查记载表.png" style="text-decoration:none;display:inline-flex;align-items:center">保存图片</a>
       </div>
     </div>
   </div>
 
-  <!-- ==================== FLOATING RIGHT-SIDE VOICE TOGGLE & DRAWER ==================== -->
-  <button type="button" class="voice-fab-toggle" id="voiceFabToggle" title="长按说话 · 轻点展开速记" aria-label="长按说话，轻点展开速记">
+  <!-- ==================== FLOATING DRAGGABLE VOICE TOGGLE & DRAWER ==================== -->
+  <button type="button" class="voice-fab-toggle" id="voiceFabToggle" title="长按说话 · 轻点展开 · 拖动可随意放置" aria-label="长按说话，轻点展开，拖动可随意放置">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
   </button>
 
@@ -725,11 +737,11 @@
     </div>
 
     <div class="vfd-body">
-      <p class="vfd-hint" id="voiceTargetHint">长按右侧悬浮话筒说话，松开后自动识别</p>
+      <p class="vfd-hint" id="voiceTargetHint">长按话筒说话，松开自动识别（可拖动按钮随意放置）</p>
       <textarea
         id="voiceInput"
         rows="2"
-        placeholder="长按右侧话筒说话，或直接输入（例：一班认真听写；三班换罗予成）"
+        placeholder="长按话筒说话，或直接输入（例：一班认真听写；三班换罗予成）"
       ></textarea>
       <div class="vfd-actions">
         <span class="vfd-auto-status" id="voiceAutoStatus">长按话筒说话 · 自动识别</span>
@@ -783,9 +795,41 @@
         </div>
         <div id="passcodeError" style="color:var(--sleep);font-size:12.5px;margin-bottom:8px" class="hidden"></div>
         <div class="modal-footer">
-          <button type="submit" class="btn-primary" id="btnSubmitPasscode" style="width:100%">解锁进入巡堂平台</button>
+          <button type="submit" class="btn-primary" id="btnSubmitPasscode" style="width:100%">解锁进入</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- ==================== PATROL CALENDAR POPOVER (已巡日期标注日历) ==================== -->
+  <div class="calendar-backdrop hidden" id="calendarBackdrop" role="dialog" aria-modal="true" aria-labelledby="calMonthTitle">
+    <div class="calendar-popover" id="calendarPopover">
+      <div class="cal-header">
+        <div class="cal-nav-group">
+          <button type="button" class="icon-btn cal-nav-btn" id="btnCalPrevMonth" aria-label="上个月" title="上个月">‹</button>
+          <div class="cal-title-wrap">
+            <strong class="cal-month-title" id="calMonthTitle">2026年12月</strong>
+            <span class="cal-month-stat" id="calMonthStat">本月已巡 0 天</span>
+          </div>
+          <button type="button" class="icon-btn cal-nav-btn" id="btnCalNextMonth" aria-label="下个月" title="下个月">›</button>
+        </div>
+        <button type="button" class="icon-btn" id="btnCalClose" aria-label="关闭日历">✕</button>
+      </div>
+
+      <div class="cal-weekdays" aria-hidden="true">
+        <span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span>
+      </div>
+
+      <div class="cal-grid" id="calendarGrid"></div>
+
+      <div class="cal-footer">
+        <div class="cal-legend">
+          <span class="cal-legend-item"><i class="cal-swatch sw-patrolled"></i>已巡课</span>
+          <span class="cal-legend-item"><i class="cal-swatch sw-done"></i>反馈完成</span>
+          <span class="cal-legend-item"><i class="cal-swatch sw-today"></i>今天</span>
+        </div>
+        <button type="button" class="btn-chip" id="btnCalJumpToday">回到今天</button>
+      </div>
     </div>
   </div>
 

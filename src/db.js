@@ -868,6 +868,40 @@ function listRecentPatrolDays(limit = 30, termId = null) {
   });
 }
 
+function listPatrolledCalendarMarks(termId = null) {
+  const term = termId ? getTermById(termId) : getActiveTerm();
+  const rows = queryAll(`
+    SELECT d.date, d.grade_slots_json, d.feedback_status,
+      (SELECT COUNT(*) FROM patrol_entries e WHERE e.date = d.date AND (e.teacher != '' OR e.content != '' OR e.rating != '')) AS entry_count
+    FROM patrol_days d
+    WHERE d.term_id = ?
+    ORDER BY d.date DESC
+  `, [term.id]);
+
+  const marks = [];
+  for (const r of rows) {
+    const gs = parseGradeSlots(r.grade_slots_json);
+    let sessionCount = 0;
+    for (const v of Object.values(gs)) {
+      if (!v) continue;
+      if (v.early) sessionCount += 1;
+      if (v.am) sessionCount += 1;
+      if (v.pm) sessionCount += 1;
+    }
+    const entryCount = Number(r.entry_count || 0);
+    const feedbackDone = r.feedback_status === 'completed';
+    if (sessionCount > 0 || entryCount > 0 || feedbackDone) {
+      marks.push({
+        date: r.date,
+        sessionCount,
+        entryCount,
+        feedbackDone
+      });
+    }
+  }
+  return marks;
+}
+
 function upsertPatrolEntry(entry) {
   const day = ensurePatrolDay(entry.date, false);
   const term = getTermById(day.term_id);
@@ -1083,6 +1117,7 @@ module.exports = {
   setGradeSlotAndAutofill,
   listPatrolDatesInRange,
   listRecentPatrolDays,
+  listPatrolledCalendarMarks,
   upsertPatrolEntry,
   updateTeacherQuick,
   deletePatrolEntry,

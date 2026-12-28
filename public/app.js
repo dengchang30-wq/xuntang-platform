@@ -23,6 +23,9 @@
     entries: [],
     feedback: null,
     history: [],
+    patrolledDatesMap: new Map(),
+    calYear: 0,
+    calMonth: 0,
     activeTab: 'patrol',
     activeGrade: '七年级',
     mobileSlot: 'early',
@@ -626,6 +629,12 @@
     state.isOddWeek = payload.isOddWeek;
     state.entries = payload.entries || [];
     state.feedback = payload.feedback;
+    if (Array.isArray(payload.patrolledDates)) {
+      setPatrolledDates(payload.patrolledDates);
+    } else {
+      renderDateSwitcherState();
+      renderHistoryDateGuard();
+    }
     renderTopbarMeta();
     renderPatrolView(flashClassCode);
     renderFeedbackView();
@@ -638,14 +647,26 @@
     if (msg.type === 'presence') {
       state.online = msg.online || [];
       renderPresence();
-    } else if (msg.type === 'day_synced' && msg.date === state.currentDate) {
-      applyDayPayload(msg, msg.flashClassCode || null);
-      if (msg.actor && msg.actor !== state.currentUser) {
-        toast(`${msg.actor} 更新了今日巡堂记录`);
+    } else if (msg.type === 'day_synced') {
+      if (Array.isArray(msg.patrolledDates)) {
+        setPatrolledDates(msg.patrolledDates);
       }
-    } else if (msg.type === 'feedback_updated' && msg.date === state.currentDate) {
-      state.dayInfo = msg.day;
-      renderFeedbackView();
+      if (msg.date === state.currentDate) {
+        applyDayPayload(msg, msg.flashClassCode || null);
+        if (msg.actor && msg.actor !== state.currentUser) {
+          toast(`${msg.actor} 更新了今日巡堂记录`);
+        }
+      }
+    } else if (msg.type === 'feedback_updated') {
+      if (Array.isArray(msg.patrolledDates)) {
+        setPatrolledDates(msg.patrolledDates);
+      }
+      if (msg.date === state.currentDate) {
+        state.dayInfo = msg.day;
+        renderFeedbackView();
+        renderDateSwitcherState();
+        renderHistoryDateGuard();
+      }
       loadHistory();
     } else if (msg.type === 'settings_updated') {
       state.settings = msg.settings;
@@ -664,6 +685,9 @@
       state.activeTerm = msg.activeTerm;
       state.terms = msg.terms || state.terms;
       state.settings = msg.settings || state.settings;
+      if (Array.isArray(msg.patrolledDates)) {
+        setPatrolledDates(msg.patrolledDates);
+      }
       if (msg.schoolTeachers) {
         state.schoolTeachers = msg.schoolTeachers;
         renderSchoolTeacherDatalist();
@@ -741,7 +765,7 @@
               <div class="term-item-meta">开学周一：${escapeHtml(t.termStartMonday)} · ${escapeHtml(prefixHint)} · 课表:${t.timetableClassCount || 0}班 · 已巡:${t.patrolDayCount || 0}天</div>
             </div>
             <div style="display:flex;gap:6px">
-              ${!t.isActive ? `<button type="button" class="btn-outline btn-sm btn-switch-term" data-term-id="${escapeHtml(t.id)}">切换到此学期</button>` : ''}
+              ${!t.isActive ? `<button type="button" class="btn-outline btn-sm btn-switch-term" data-term-id="${escapeHtml(t.id)}">切换</button>` : ''}
             </div>
           </div>
         `;
@@ -781,8 +805,12 @@
       state.online = boot.online || [];
       state.network = boot.network;
       state.history = boot.history || [];
+      if (Array.isArray(boot.patrolledDates)) {
+        setPatrolledDates(boot.patrolledDates);
+      }
 
       $('#datePicker').value = state.currentDate;
+      renderDateSwitcherState();
       $('#schoolTitle').textContent = `${state.settings.schoolName} · 课堂巡查协作平台`;
 
       updateAsrStatusDot(state.asr);
@@ -872,7 +900,7 @@
       bar.style.cssText = 'background:#167956;color:#fff;padding:8px 16px;font-size:13px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;';
       bar.innerHTML = `
         <span>✨ 检测到新版本 <strong>v${escapeHtml(info.latestVersion)}</strong>：${escapeHtml(info.releaseNotes || '功能已更新')}</span>
-        <button type="button" id="btnBannerSyncNow" style="background:#fff;color:#167956;border:none;border-radius:6px;padding:4px 12px;font-weight:700;cursor:pointer;font-size:12.5px">立即 2 秒同步并刷新</button>
+        <button type="button" id="btnBannerSyncNow" style="background:#fff;color:#167956;border:none;border-radius:6px;padding:4px 12px;font-weight:700;cursor:pointer;font-size:12.5px">立即更新</button>
       `;
       document.body.prepend(bar);
       $('#btnBannerSyncNow').addEventListener('click', async () => {
@@ -897,6 +925,8 @@
   async function loadDay(dateStr) {
     state.currentDate = dateStr;
     $('#datePicker').value = dateStr;
+    renderDateSwitcherState();
+    renderHistoryDateGuard();
 
     const patrolData = await api(`/api/patrol/${dateStr}`);
     const wd = parseDateWeekday(dateStr);
@@ -915,10 +945,214 @@
     try {
       const data = await api('/api/history?limit=20');
       state.history = data.days || [];
+      if (Array.isArray(data.patrolledDates)) {
+        setPatrolledDates(data.patrolledDates);
+      }
       renderHistory();
     } catch {
       // ignore
     }
+  }
+
+  // ==================== MARKED PATROL CALENDAR & ANTI-MISTAKE GUARD ====================
+  function setPatrolledDates(list) {
+    const map = new Map();
+    for (const item of list || []) {
+      if (item && item.date) {
+        map.set(item.date, {
+          date: item.date,
+          sessionCount: Number(item.sessionCount || 0),
+          entryCount: Number(item.entryCount || 0),
+          feedbackDone: Boolean(item.feedbackDone)
+        });
+      }
+    }
+    state.patrolledDatesMap = map;
+    renderDateSwitcherState();
+    renderHistoryDateGuard();
+    const backdrop = $('#calendarBackdrop');
+    if (backdrop && !backdrop.classList.contains('hidden')) {
+      renderCalendarGrid();
+    }
+  }
+
+  function renderDateSwitcherState() {
+    const dateStr = state.currentDate || state.today || '';
+    const hiddenInput = $('#datePicker');
+    if (hiddenInput && dateStr) hiddenInput.value = dateStr;
+    const labelEl = $('#datePickerLabel');
+    if (labelEl) labelEl.textContent = dateStr || '----';
+
+    const btn = $('#btnOpenCalendar');
+    const badge = $('#datePatrolledBadge');
+    const mark = dateStr ? state.patrolledDatesMap.get(dateStr) : null;
+    if (btn) {
+      btn.classList.toggle('is-patrolled', Boolean(mark));
+      if (mark) {
+        const detail = `${mark.sessionCount}节次/${mark.entryCount}条${mark.feedbackDone ? '·反馈已完成' : ''}`;
+        btn.title = `${dateStr} 已巡课（${detail}），点击打开巡堂日历`;
+      } else {
+        btn.title = '打开巡堂日历（绿色标记为已巡课日期）';
+      }
+    }
+    if (badge) {
+      if (mark) {
+        badge.textContent = mark.feedbackDone ? '已巡✓' : '已巡';
+        badge.classList.toggle('is-done', Boolean(mark.feedbackDone));
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+  }
+
+  function renderHistoryDateGuard() {
+    const box = $('#historyDateGuard');
+    if (!box) return;
+    if (!state.currentDate || !state.today || state.currentDate === state.today) {
+      box.classList.add('hidden');
+      box.innerHTML = '';
+      return;
+    }
+    const mark = state.patrolledDatesMap.get(state.currentDate);
+    if (mark) {
+      const parts = [];
+      if (mark.sessionCount > 0) parts.push(`已巡 ${mark.sessionCount} 节次`);
+      if (mark.entryCount > 0) parts.push(`${mark.entryCount} 条记录`);
+      if (mark.feedbackDone) parts.push('反馈已完成');
+      const detail = parts.length ? `（${parts.join(' · ')}）` : '';
+      box.classList.remove('is-unpatrolled-past', 'hidden');
+      box.innerHTML = `
+        <span class="history-date-guard-text">⚠️ 当前正在查看已巡日期 <strong>${escapeHtml(state.currentDate)}</strong>${escapeHtml(detail)}，请注意防误触修改历史巡堂记录</span>
+        <button type="button" class="history-date-guard-btn" id="btnReturnTodayFromGuard">返回今天</button>
+      `;
+    } else {
+      box.classList.add('is-unpatrolled-past');
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <span class="history-date-guard-text">📅 当前正在查看非今日日期 <strong>${escapeHtml(state.currentDate)}</strong>（尚未巡课）</span>
+        <button type="button" class="history-date-guard-btn" id="btnReturnTodayFromGuard">返回今天</button>
+      `;
+    }
+  }
+
+  function formatYmd(year, month1, day) {
+    return `${year}-${String(month1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  function openCalendarPopover() {
+    const baseDate = state.currentDate || state.today || '2026-01-01';
+    const [y, m] = baseDate.split('-').map(Number);
+    state.calYear = y || new Date().getFullYear();
+    state.calMonth = m || (new Date().getMonth() + 1);
+    renderCalendarGrid();
+    const backdrop = $('#calendarBackdrop');
+    if (backdrop) backdrop.classList.remove('hidden');
+    $('#btnOpenCalendar')?.setAttribute('aria-expanded', 'true');
+    api('/api/calendar-marks')
+      .then(data => {
+        if (Array.isArray(data?.patrolledDates)) {
+          setPatrolledDates(data.patrolledDates);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function closeCalendarPopover() {
+    const backdrop = $('#calendarBackdrop');
+    if (backdrop) backdrop.classList.add('hidden');
+    $('#btnOpenCalendar')?.setAttribute('aria-expanded', 'false');
+  }
+
+  function shiftCalendarMonth(delta) {
+    const dt = new Date(state.calYear, (state.calMonth - 1) + delta, 1);
+    state.calYear = dt.getFullYear();
+    state.calMonth = dt.getMonth() + 1;
+    renderCalendarGrid();
+  }
+
+  function renderCalendarGrid() {
+    const grid = $('#calendarGrid');
+    if (!grid) return;
+    const year = state.calYear || new Date().getFullYear();
+    const month = state.calMonth || (new Date().getMonth() + 1);
+
+    const titleEl = $('#calMonthTitle');
+    if (titleEl) titleEl.textContent = `${year}年${month}月`;
+
+    const firstDay = new Date(year, month - 1, 1);
+    const firstDow = firstDay.getDay() === 0 ? 7 : firstDay.getDay(); // 1=Mon..7=Sun
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const prevMonthLastDate = new Date(year, month - 1, 0).getDate();
+
+    const prefix = `${year}-${String(month).padStart(2, '0')}-`;
+    let monthPatrolledCount = 0;
+    for (const key of state.patrolledDatesMap.keys()) {
+      if (key.startsWith(prefix)) monthPatrolledCount += 1;
+    }
+    const statEl = $('#calMonthStat');
+    if (statEl) statEl.textContent = `本月已巡 ${monthPatrolledCount} 天`;
+
+    const cells = [];
+    const totalCells = 42;
+    for (let i = 0; i < totalCells; i++) {
+      const offset = i - (firstDow - 1);
+      let cellYear = year;
+      let cellMonth = month;
+      let cellDay = offset + 1;
+      let isOtherMonth = false;
+
+      if (offset < 0) {
+        isOtherMonth = true;
+        const prevDt = new Date(year, month - 2, 1);
+        cellYear = prevDt.getFullYear();
+        cellMonth = prevDt.getMonth() + 1;
+        cellDay = prevMonthLastDate + offset + 1;
+      } else if (cellDay > daysInMonth) {
+        isOtherMonth = true;
+        const nextDt = new Date(year, month, 1);
+        cellYear = nextDt.getFullYear();
+        cellMonth = nextDt.getMonth() + 1;
+        cellDay = cellDay - daysInMonth;
+      }
+
+      const ymd = formatYmd(cellYear, cellMonth, cellDay);
+      const mark = state.patrolledDatesMap.get(ymd);
+      const isToday = ymd === state.today;
+      const isSelected = ymd === state.currentDate;
+
+      const classes = ['cal-day'];
+      if (isOtherMonth) classes.push('is-other-month');
+      if (mark) classes.push('is-patrolled');
+      if (mark && mark.feedbackDone) classes.push('is-feedback-done');
+      if (isToday) classes.push('is-today');
+      if (isSelected) classes.push('is-selected');
+
+      let tagHtml = '';
+      if (mark) {
+        tagHtml = `<span class="cal-day-tag">${mark.feedbackDone ? '已巡✓' : '已巡'}</span>`;
+      } else if (isToday) {
+        tagHtml = `<span class="cal-day-tag">今天</span>`;
+      }
+
+      let tip = `${ymd}（未巡课）`;
+      if (mark) {
+        const parts = [];
+        if (mark.sessionCount > 0) parts.push(`已巡 ${mark.sessionCount} 节次`);
+        if (mark.entryCount > 0) parts.push(`${mark.entryCount} 条记录`);
+        if (mark.feedbackDone) parts.push('反馈已完成');
+        tip = `${ymd}（${parts.join('，') || '已巡课'}）`;
+      }
+
+      cells.push(`
+        <button type="button" class="${classes.join(' ')}" data-cal-date="${ymd}" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}"${isSelected ? ' aria-current="date"' : ''}>
+          <span class="cal-day-num">${cellDay}</span>
+          ${tagHtml}
+        </button>
+      `);
+    }
+
+    grid.innerHTML = cells.join('');
   }
 
   // ==================== RENDERING: HEADER & PRESENCE ====================
@@ -1216,7 +1450,7 @@
     }
     tabWrap.innerHTML = [
       ...keys.map(k => `<button class="slot-pill ${state.mobileSlot === k ? 'active' : ''}" data-slot="${k}">${escapeHtml(activeSlotMap.get(k))}</button>`),
-      `<button class="slot-pill ${state.mobileSlot === 'logged' ? 'active' : ''}" data-slot="logged">仅看问题/表扬</button>`
+      `<button class="slot-pill ${state.mobileSlot === 'logged' ? 'active' : ''}" data-slot="logged">问题/表扬</button>`
     ].join('');
   }
 
@@ -1476,14 +1710,20 @@
     }
   }
 
-  // ==================== HOLD-TO-TALK FLOATING VOICE RECORDING ====================
+  // ==================== HOLD-TO-TALK & FREE-DRAG FLOATING VOICE BUTTON ====================
+  const VOICE_FAB_POS_KEY = 'xuntang_voice_fab_pos';
   const voiceHold = {
-    HOLD_DELAY_MS: 180,
+    HOLD_DELAY_MS: 220,
+    DRAG_THRESHOLD_PX: 10,
     CANCEL_SLIDE_PX: 64,
     MAX_RECORD_MS: 60000,
     pressActive: false,
     pointerId: null,
+    startX: 0,
     startY: 0,
+    fabOriginLeft: 0,
+    fabOriginTop: 0,
+    isDragging: false,
     holdTimer: null,
     maxDurationTimer: null,
     isStarting: false,
@@ -1493,6 +1733,45 @@
     isTranscribing: false,
     preCreatedCtx: null
   };
+
+  function clampVoiceFabPosition(left, top, fab) {
+    const w = (fab && fab.offsetWidth) || 50;
+    const h = (fab && fab.offsetHeight) || 50;
+    const margin = 8;
+    const maxX = Math.max(margin, window.innerWidth - w - margin);
+    const maxY = Math.max(margin, window.innerHeight - h - margin);
+    return {
+      left: Math.round(Math.min(maxX, Math.max(margin, left))),
+      top: Math.round(Math.min(maxY, Math.max(margin, top)))
+    };
+  }
+
+  function applyVoiceFabPosition(fab, left, top, save = false) {
+    if (!fab) return;
+    const pos = clampVoiceFabPosition(left, top, fab);
+    fab.classList.add('is-positioned');
+    fab.style.left = `${pos.left}px`;
+    fab.style.top = `${pos.top}px`;
+    fab.style.right = 'auto';
+    fab.style.bottom = 'auto';
+    if (save) {
+      try {
+        localStorage.setItem(VOICE_FAB_POS_KEY, JSON.stringify(pos));
+      } catch {}
+    }
+  }
+
+  function restoreVoiceFabPosition(fab) {
+    if (!fab) return;
+    try {
+      const raw = localStorage.getItem(VOICE_FAB_POS_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw);
+      if (saved && Number.isFinite(saved.left) && Number.isFinite(saved.top)) {
+        applyVoiceFabPosition(fab, saved.left, saved.top, false);
+      }
+    } catch {}
+  }
 
   function clearVoiceHoldTimers() {
     if (voiceHold.holdTimer) {
@@ -1518,7 +1797,8 @@
     const fab = $('#voiceFabToggle');
     voiceHold.pressActive = false;
     voiceHold.pointerId = null;
-    fab?.classList.remove('is-pressing');
+    voiceHold.isDragging = false;
+    fab?.classList.remove('is-pressing', 'is-dragging');
     if (voiceHold.isStarting) {
       voiceHold.cancelPendingStart = true;
     }
@@ -1718,6 +1998,15 @@
     const fab = $('#voiceFabToggle');
     if (!fab) return;
 
+    restoreVoiceFabPosition(fab);
+    const keepFabInViewport = () => {
+      if (!fab.classList.contains('is-positioned')) return;
+      const rect = fab.getBoundingClientRect();
+      applyVoiceFabPosition(fab, rect.left, rect.top, false);
+    };
+    window.addEventListener('resize', keepFabInViewport);
+    window.addEventListener('orientationchange', keepFabInViewport);
+
     // Bind HTTP/WeChat fallback native audio capture & rescue buttons
     $('#httpAudioCaptureInput')?.addEventListener('change', e => {
       const file = e.target?.files?.[0];
@@ -1761,9 +2050,14 @@
       e.preventDefault();
       try { fab.setPointerCapture(e.pointerId); } catch {}
 
+      const rect = fab.getBoundingClientRect();
       voiceHold.pressActive = true;
       voiceHold.pointerId = e.pointerId;
+      voiceHold.startX = e.clientX;
       voiceHold.startY = e.clientY;
+      voiceHold.fabOriginLeft = rect.left;
+      voiceHold.fabOriginTop = rect.top;
+      voiceHold.isDragging = false;
       voiceHold.isSlidingToCancel = false;
       voiceHold.cancelPendingStart = false;
       fab.classList.add('is-pressing');
@@ -1787,19 +2081,40 @@
       if (voiceHold.holdTimer) clearTimeout(voiceHold.holdTimer);
       voiceHold.holdTimer = setTimeout(() => {
         voiceHold.holdTimer = null;
-        startHoldVoiceRecording();
+        if (!voiceHold.isDragging) {
+          startHoldVoiceRecording();
+        }
       }, voiceHold.HOLD_DELAY_MS);
     });
 
     fab.addEventListener('pointermove', e => {
       if (!voiceHold.pressActive || e.pointerId !== voiceHold.pointerId) return;
-      if (!voiceHold.isRecording) return;
-      const deltaY = voiceHold.startY - e.clientY;
-      const shouldCancel = deltaY > voiceHold.CANCEL_SLIDE_PX;
-      if (shouldCancel !== voiceHold.isSlidingToCancel) {
-        voiceHold.isSlidingToCancel = shouldCancel;
-        fab.classList.toggle('is-cancelling', shouldCancel);
-        showVoiceWaveOverlay(shouldCancel ? 'cancelling' : 'recording');
+
+      if (voiceHold.isRecording) {
+        const deltaY = voiceHold.startY - e.clientY;
+        const shouldCancel = deltaY > voiceHold.CANCEL_SLIDE_PX;
+        if (shouldCancel !== voiceHold.isSlidingToCancel) {
+          voiceHold.isSlidingToCancel = shouldCancel;
+          fab.classList.toggle('is-cancelling', shouldCancel);
+          showVoiceWaveOverlay(shouldCancel ? 'cancelling' : 'recording');
+        }
+        return;
+      }
+
+      if (voiceHold.isStarting) return;
+
+      const dx = e.clientX - voiceHold.startX;
+      const dy = e.clientY - voiceHold.startY;
+      if (!voiceHold.isDragging && Math.hypot(dx, dy) > voiceHold.DRAG_THRESHOLD_PX) {
+        clearVoiceHoldTimers();
+        closePreCreatedCtx();
+        voiceHold.isDragging = true;
+        fab.classList.remove('is-pressing');
+        fab.classList.add('is-dragging');
+      }
+
+      if (voiceHold.isDragging) {
+        applyVoiceFabPosition(fab, voiceHold.fabOriginLeft + dx, voiceHold.fabOriginTop + dy, false);
       }
     });
 
@@ -1810,6 +2125,14 @@
       voiceHold.pressActive = false;
       voiceHold.pointerId = null;
       fab.classList.remove('is-pressing');
+
+      if (voiceHold.isDragging) {
+        voiceHold.isDragging = false;
+        fab.classList.remove('is-dragging');
+        const rect = fab.getBoundingClientRect();
+        applyVoiceFabPosition(fab, rect.left, rect.top, true);
+        return;
+      }
 
       if (voiceHold.isStarting) {
         voiceHold.cancelPendingStart = true;
@@ -1912,7 +2235,7 @@
         ${item.teacherWarning ? `
           <div style="font-size:12px;color:var(--sleep);font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
             <span>⚠ ${escapeHtml(item.teacherWarning)}</span>
-            ${item.unmatchedTeacherRaw ? `<button type="button" class="chip vp-add-new-teacher" data-idx="${idx}" data-teacher="${escapeHtml(item.unmatchedTeacherRaw)}" style="border-color:var(--primary);color:var(--primary);font-weight:600">+ “${escapeHtml(item.unmatchedTeacherRaw)}”是新进/返岗老师，加入名单</button>` : ''}
+            ${item.unmatchedTeacherRaw ? `<button type="button" class="chip vp-add-new-teacher" data-idx="${idx}" data-teacher="${escapeHtml(item.unmatchedTeacherRaw)}" style="border-color:var(--primary);color:var(--primary);font-weight:600">+ “${escapeHtml(item.unmatchedTeacherRaw)}”加入名单</button>` : ''}
           </div>` : ''}
         ${item.teacherCandidates && item.teacherCandidates.length > 1 ? `
           <div class="quick-chips" style="margin:2px 0">
@@ -2092,7 +2415,7 @@
             <span style="color:var(--sleep)">睡觉:${d.sleep_class_count || 0}班/${d.sleep_student_count || 0}人</span>
           </div>
           <div style="margin-top:8px;display:flex;justify-content:flex-end">
-            <button type="button" class="btn-chip btn-hist-export" data-date="${d.date}">⬇ 下载当天 Excel</button>
+            <button type="button" class="btn-chip btn-hist-export" data-date="${d.date}">导出 Excel</button>
           </div>
         </div>
       `;
@@ -2603,6 +2926,39 @@
     $('#datePicker').addEventListener('change', e => {
       if (e.target.value) loadDay(e.target.value);
     });
+    $('#btnOpenCalendar')?.addEventListener('click', () => {
+      const backdrop = $('#calendarBackdrop');
+      if (backdrop && !backdrop.classList.contains('hidden')) {
+        closeCalendarPopover();
+      } else {
+        openCalendarPopover();
+      }
+    });
+    $('#btnCalPrevMonth')?.addEventListener('click', () => shiftCalendarMonth(-1));
+    $('#btnCalNextMonth')?.addEventListener('click', () => shiftCalendarMonth(1));
+    $('#btnCalClose')?.addEventListener('click', closeCalendarPopover);
+    $('#btnCalJumpToday')?.addEventListener('click', () => {
+      closeCalendarPopover();
+      if (state.today) loadDay(state.today);
+    });
+    $('#calendarBackdrop')?.addEventListener('click', e => {
+      if (e.target === $('#calendarBackdrop')) closeCalendarPopover();
+    });
+    $('#calendarGrid')?.addEventListener('click', e => {
+      const cell = e.target.closest('.cal-day');
+      if (!cell || !cell.dataset.calDate) return;
+      const pickedDate = cell.dataset.calDate;
+      const mark = state.patrolledDatesMap.get(pickedDate);
+      closeCalendarPopover();
+      loadDay(pickedDate);
+      if (mark && pickedDate !== state.today) {
+        toast(`已切换到已巡日期 ${pickedDate}（已巡 ${mark.sessionCount} 节次），请注意防误改`);
+      }
+    });
+    $('#historyDateGuard')?.addEventListener('click', e => {
+      const btn = e.target.closest('#btnReturnTodayFromGuard');
+      if (btn && state.today) loadDay(state.today);
+    });
     $('#btnPrevDay').addEventListener('click', () => loadDay(shiftDate(state.currentDate, -1)));
     $('#btnNextDay').addEventListener('click', () => loadDay(shiftDate(state.currentDate, 1)));
     $('#btnToday').addEventListener('click', () => loadDay(state.today));
@@ -2633,8 +2989,13 @@
     bindVoiceFabGestures();
     $('#btnCloseVoiceDrawer')?.addEventListener('click', closeVoiceDrawer);
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && $('#voiceFloatingDrawer') && !$('#voiceFloatingDrawer').classList.contains('hidden')) {
-        closeVoiceDrawer();
+      if (e.key === 'Escape') {
+        if ($('#calendarBackdrop') && !$('#calendarBackdrop').classList.contains('hidden')) {
+          closeCalendarPopover();
+        }
+        if ($('#voiceFloatingDrawer') && !$('#voiceFloatingDrawer').classList.contains('hidden')) {
+          closeVoiceDrawer();
+        }
       }
     });
 
@@ -3127,6 +3488,9 @@
         state.settings = res.settings;
         state.schoolTeachers = res.schoolTeachers || [];
         state.fullTimetable = null;
+        if (Array.isArray(res.patrolledDates)) {
+          setPatrolledDates(res.patrolledDates);
+        }
         renderSchoolTeacherDatalist();
         renderTermControls();
         renderGradeTabLabels();
@@ -3291,9 +3655,8 @@
       }
     });
 
-    // Timetable Excel import (syncs both 课表 & 全校课表 automatically!)
-    $('#btnImportTimetable').addEventListener('click', () => $('#timetableFileInput').click());
-    $('#timetableFileInput').addEventListener('change', async e => {
+    // Timetable Excel import (exclusively triggered from 全校总课表 #btnImportFullTimetable)
+    $('#timetableFileInput')?.addEventListener('change', async e => {
       const file = e.target.files[0];
       if (!file) return;
       const fd = new FormData();

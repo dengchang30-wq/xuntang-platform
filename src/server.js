@@ -390,7 +390,8 @@ function buildDayPayload(dateStr) {
     weekNum: day.week_num,
     isOddWeek: day.week_num % 2 === 1,
     entries,
-    feedback
+    feedback,
+    patrolledDates: db.listPatrolledCalendarMarks()
   };
 }
 
@@ -405,6 +406,7 @@ app.get('/api/bootstrap', async (req, res) => {
     const currentPeriod = detectCurrentPeriod(settings.periods);
     const network = await getNetworkInfo(req.hostname);
     const history = db.listRecentPatrolDays(20);
+    const patrolledDates = db.listPatrolledCalendarMarks();
     const weekNum = getWeekNumber(today, settings.termStartMonday);
     const { weekday } = parseDateParts(today);
 
@@ -419,6 +421,7 @@ app.get('/api/bootstrap', async (req, res) => {
       online: getOnlineTeachers(),
       network,
       history,
+      patrolledDates,
       asr: {
         ...asr.getAsrStatus(),
         httpsPort: activeHttpsPort,
@@ -453,8 +456,9 @@ app.post('/api/terms', (req, res) => {
     const settings = db.getSettings();
     const terms = db.listTerms();
     const schoolTeachers = db.getSchoolTeacherRoster();
-    broadcast({ type: 'term_switched', activeTerm: created, terms, settings, schoolTeachers });
-    res.json({ activeTerm: created, terms, settings, schoolTeachers });
+    const patrolledDates = db.listPatrolledCalendarMarks();
+    broadcast({ type: 'term_switched', activeTerm: created, terms, settings, schoolTeachers, patrolledDates });
+    res.json({ activeTerm: created, terms, settings, schoolTeachers, patrolledDates });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -466,8 +470,9 @@ app.post('/api/terms/:id/activate', (req, res) => {
     const settings = db.getSettings();
     const terms = db.listTerms();
     const schoolTeachers = db.getSchoolTeacherRoster();
-    broadcast({ type: 'term_switched', activeTerm, terms, settings, schoolTeachers });
-    res.json({ activeTerm, terms, settings, schoolTeachers });
+    const patrolledDates = db.listPatrolledCalendarMarks();
+    broadcast({ type: 'term_switched', activeTerm, terms, settings, schoolTeachers, patrolledDates });
+    res.json({ activeTerm, terms, settings, schoolTeachers, patrolledDates });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -560,7 +565,15 @@ app.post('/api/asr', upload.single('audio'), (req, res) => {
 app.get('/api/history', (req, res) => {
   try {
     const limit = Math.min(Number(req.query.limit || 30), 120);
-    res.json({ days: db.listRecentPatrolDays(limit) });
+    res.json({ days: db.listRecentPatrolDays(limit), patrolledDates: db.listPatrolledCalendarMarks() });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/calendar-marks', (req, res) => {
+  try {
+    res.json({ patrolledDates: db.listPatrolledCalendarMarks() });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1052,10 +1065,11 @@ app.post('/api/patrol/:date/feedback/complete', (req, res) => {
       msgType: 'system'
     });
 
-    broadcast({ type: 'feedback_updated', date: dateStr, day });
+    const patrolledDates = db.listPatrolledCalendarMarks();
+    broadcast({ type: 'feedback_updated', date: dateStr, day, patrolledDates });
     broadcast({ type: 'chat_message', date: dateStr, message: chatMsg });
 
-    res.json({ day });
+    res.json({ day, patrolledDates });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1065,8 +1079,9 @@ app.post('/api/patrol/:date/feedback/reopen', (req, res) => {
   try {
     const dateStr = req.params.date;
     const day = db.reopenPatrolFeedback(dateStr);
-    broadcast({ type: 'feedback_updated', date: dateStr, day });
-    res.json({ day });
+    const patrolledDates = db.listPatrolledCalendarMarks();
+    broadcast({ type: 'feedback_updated', date: dateStr, day, patrolledDates });
+    res.json({ day, patrolledDates });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
