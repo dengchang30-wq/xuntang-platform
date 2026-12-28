@@ -383,7 +383,7 @@ async function getNetworkInfo(requestHost = '') {
 function buildDayPayload(dateStr) {
   const settings = db.getSettings();
   const { day, entries } = db.getPatrolDayWithEntries(dateStr);
-  const feedback = generateFeedbackReports(dateStr, entries, settings);
+  const feedback = generateFeedbackReports(dateStr, entries, settings, day);
   return {
     date: dateStr,
     day,
